@@ -105,6 +105,15 @@ def story(i):
     return (f'<article><details><summary><time>{datetime.fromtimestamp(i[0], WIB).strftime("%H:%M" if time.time() - i[0] < 86400 else "%d %b")}</time><i class="dot {tone}"></i>'
             f'<span>{E(i[2])}</span>{tag}<em>{E(i[1])}</em></summary><div class="more"><p>{E(i[4])}</p>{note} {a(i)}</div></details></article>')
 
+def section(c, v):
+    v = v[:15]
+    h = next((i for i in v if i[5]), v[0])
+    rest = [i for i in v if i is not h]
+    img = f'<img src="{E(h[5])}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">' if h[5] else ""
+    top = "".join(f"<article>{src(i)}{a(i)}</article>" for i in rest[:4])
+    return (f'<section data-cat="{E(c)}"><h2>{E(c)}</h2><article class="hero">{img}<div><h3>{a(h)}</h3>{src(h)}</div></article>'
+            f'<div class="top4">{top}</div>' + "".join(story(i) for i in rest[4:]) + "</section>")
+
 def pulse(data):
     rows = []
     for c, v in data.items():
@@ -257,7 +266,7 @@ def render(data, failed):
                     + (f'<details><summary>{len(g)-1} related reports</summary><ul>' + "".join(f"<li>{src(i)} {a(i)}</li>" for i in g[1:6]) + "</ul></details>" if len(g) > 1 else "")
                     + "</article>" for g in groups[5:13])
     chips = "".join(f'<button data-c="{E(c)}">{E(c)}</button>' for c in data)
-    run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:15]) + "</section>" for c, v in data.items() if v)
+    run = "".join(section(c, v) for c, v in data.items() if v)
     o = odds()
     parts = {"DATE": f"{datetime.now(WIB):%d %b %Y, %H:%M} WIB" + (f". Failed feeds: {', '.join(failed)}" if failed else ""),
         "TREND": trend, "DATA": json.dumps({"s": SERIES, "g": {g: [n for n, _ in l] for g, l in GROUPS.items()}}), "BOARD": board(), "PULSE": pulse(data), "IDX": json.dumps(indices() + [[n, MARKET[k][0], MARKET[k][1], MARKET[k][3]] for n, k in (("GOLD", "Gold"), ("OIL (Brent)", "Brent Oil")) if k in MARKET]), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
@@ -312,18 +321,22 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 .run article{display:block;padding:.45rem 0} .dot{width:7px;height:7px;border-radius:50%;background:var(--l);flex:none} .dot.positive{background:#2fbf71} .dot.negative{background:#f0616d} .tag{border:1px solid var(--l);border-radius:4px;padding:0 .4rem}
 .more{padding:.4rem 0 .4rem 4rem} .more a{color:var(--a);display:block} @media(max-width:40rem){.run summary em{display:none}.more{padding-left:0}}
 #inds,.row{margin:.6rem 0} #inds button{margin:0 .3rem .3rem 0} .meter{display:block;position:relative;width:100%;min-width:5rem;height:.6rem;background:var(--l)} .meter i{position:absolute;top:0;bottom:0}
-main>[data-page]:not([data-page=today]){max-width:82rem;margin:0 auto 3rem}
-.ph{padding:1.8rem 0 1rem;border-bottom:1px solid var(--l);margin-bottom:1.2rem} .ph h2{font-size:2rem!important;color:var(--fg)!important;margin:0!important}
-[data-page]:not([data-page=today]) :is(.box,.ch){border-radius:6px} [data-page]:not([data-page=today]) .box{padding:1.3rem}
+main>[data-page]:not([data-page=today]){margin-bottom:3rem}
+.ph{display:flex;flex-direction:column;justify-content:flex-end;min-height:11rem;padding:1.2rem 1.5rem;margin:1rem 0 1.5rem;border-radius:12px;background:linear-gradient(120deg,#0b3b34,#122033);color:#fff} .ph h2{font-size:2.2rem;margin:0} .ph p{color:#ddd}
+
 [data-page]:not([data-page=today]) th{color:var(--dim);font-weight:600;border-bottom:2px solid var(--l)} [data-page]:not([data-page=today]) td{padding:.55rem .5rem;font-variant-numeric:tabular-nums}
 tbody tr:hover td{background:color-mix(in srgb,var(--a) 7%,transparent)}
-[data-page]:not([data-page=today]) button{border-radius:5px} .run section{background:var(--card);border:1px solid var(--l);border-radius:6px;padding:0 1.2rem;margin-bottom:1.2rem} .run section h2{color:var(--fg);padding-top:1rem;margin:0} .run article:last-child{border:0}
+.run section{margin-bottom:2.5rem} .run section>h2{color:var(--fg);font-size:1.6rem}
+.run article.hero{display:flex;padding:0;border:0} .hero h3{font-size:1.6rem;margin:0}
+.run .top4 article{border:0;border-left:1px solid var(--l);padding:0 0 0 .8rem} .top4 article em{display:block}
+@media(max-width:60rem){.hero h3{font-size:1.2rem}}
 select{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--l);border-radius:5px;padding:.3rem .6rem}
 </style>
 <div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Dark / light</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="brief">Full briefing</button><button data-v="market">Markets</button><button data-v="signal">Signals &amp; simulator</button><button data-v="shock">Correlation shocks</button><button data-v="macro">Outlook</button></div></nav>
 <main class="w">
-<div data-page="today"><div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
+<div class="nums" id="nums"></div>
+<div data-page="today"><div class="trend">@@TREND@@</div>
 <div class="hero">@@COVER@@<div><em>Today's focus</em><h1>@@LEADH@@</h1></div></div><div class="top4">@@TOP@@</div>
 <div class="cols"><div>
 <div class="box lead"><h2>Top story at a glance</h2><p>@@LEADP@@</p>@@LEADS@@<p><b>Coverage:</b> @@COUNT@@</p><ul>@@OLDER@@</ul></div>
