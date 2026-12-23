@@ -106,6 +106,7 @@ PAGE = """<!doctype html><html lang="id"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Arus AI</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#2b2fd4">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef0f8,#0e1022);--card:light-dark(#fff,#191c35);--fg:light-dark(#14163a,#e9eaff);--dim:light-dark(#5a5d7e,#a3a6c8);--a:light-dark(#2b2fd4,#9da1ff)}
 *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.5 system-ui,sans-serif}
@@ -136,8 +137,32 @@ article.read h3{color:var(--dim)} .kw{margin:0 .3rem .3rem 0} .tools{align-items
 main.list{grid-template-columns:1fr} .list .cover,.list article p{display:none} #more{display:block;margin:1rem auto}
 dialog{max-width:36rem;width:92%;border:0;border-radius:.8rem;background:var(--card);color:var(--fg);padding:1.2rem} dialog::backdrop{background:#000a} dialog .cover img{position:absolute}
 :root[data-t=dark]{color-scheme:dark} :root[data-t=light]{color-scheme:light}
+/* gaya terminal */
+:root,:root[data-t=dark]{color-scheme:dark}
+:root{--bg:light-dark(#eef2f5,#06080b);--card:light-dark(#fff,#0d131b);--fg:light-dark(#0d131b,#e7ecf2);--dim:light-dark(#526070,#7c8798);--a:light-dark(#007a63,#00e6b8);--line:light-dark(#cdd6df,#232e3c);--mono:'IBM Plex Mono',monospace}
+body{font:13px/1.5 'IBM Plex Sans',sans-serif}
+.top{display:flex;align-items:center;gap:.7rem;padding:.4rem 1rem;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap;font-family:var(--mono)}
+.top i{font-style:normal;font-weight:700;background:#00e6b8;color:#00160f;border-radius:5px;padding:.1rem .35rem}
+.top strong{text-transform:uppercase;letter-spacing:.1em;line-height:1.1} .top strong small{display:block;font-size:.65rem}
+#clocks{display:flex;gap:1rem;margin-left:auto;flex-wrap:wrap} #clocks b{color:var(--fg);margin-left:.3rem} .live{color:var(--a)}
+header{background:none;color:var(--dim);padding:.8rem max(1rem,calc(50% - 39rem)) 0;font-family:var(--mono)} h1{font:700 1.5rem var(--mono);color:var(--fg)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.6rem;margin:.6rem 0}
+.stats div{background:var(--card);border:1px solid var(--line);border-top:2px solid var(--a);border-radius:8px;padding:.6rem .8rem} .stats small{display:block;text-transform:uppercase;font-family:var(--mono)} .stats b{font:700 1.5rem var(--mono)}
+button,input,select{border:1px solid var(--line);border-radius:4px;font:12px var(--mono)} [aria-pressed=true]{background:var(--a);color:var(--bg)}
+article,details,section{border:1px solid var(--line);border-radius:8px} h3{font-family:'IBM Plex Sans',sans-serif;font-size:1rem} .tick{border-block:1px solid var(--line);font-family:var(--mono)}
+.thead{display:none}
+main.term{display:block;border:1px solid var(--line)}
+.term article,.term article.lead{display:grid;grid-template-columns:9rem minmax(0,1fr) 11rem;gap:.2rem 1rem;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:.6rem .8rem;align-content:start}
+.term article:hover{box-shadow:inset 3px 0 var(--a)} .term .cover,.term article p{display:none}
+.term small{grid-column:1;grid-row:1/3;font-family:var(--mono)} .term h3{grid-column:2;margin:0;font-size:.95rem} .term .lead h3{font-size:1.15rem}
+.term footer{grid-column:3;grid-row:1/3;flex-wrap:wrap;margin:0;align-content:start}
+@media(min-width:44rem){.thead{display:grid;grid-template-columns:9rem minmax(0,1fr) 11rem;gap:1rem;padding:.4rem .8rem;font:600 11px var(--mono);text-transform:uppercase;color:var(--dim)}}
+@media(max-width:44rem){.term article,.term article.lead{display:flex}}
 </style>
-<header><h1>Arus AI</h1>Apa yang terjadi di dunia AI. Diperbarui @@TIME@@ WIB</header>
+<div class="top"><i>AI</i><strong>ArusBoard<small>Signal Terminal</small></strong><div id="clocks"></div><span class="live">● LIVE</span></div>
+<header><h1>Arus AI</h1>Data diperbarui @@TIME@@ WIB</header>
+
+<div class="stats">@@STATS@@</div>
 <div class="tick"><div>@@TICK@@</div></div>
 <div class="wrap">
 <div class="tabs row"><button data-v="home">Beranda</button><button data-v="digest">Rangkuman harian</button><button data-v="trend">Tren</button><button data-v="saved">Disimpan</button></div>
@@ -146,7 +171,7 @@ dialog{max-width:36rem;width:92%;border:0;border-radius:.8rem;background:var(--c
 <p id="empty" hidden>Belum ada berita di sini. Ubah filter, atau tekan Simpan pada sebuah berita.</p>
 <div class="cols"><div>
 <div class="row tools"><span id="count"></span><button id="unread">Belum dibaca</button><button id="layout">Tampilan daftar</button><button id="theme">Gelap / terang</button></div>
-<main>@@CARDS@@</main><button id="more">Muat lebih banyak</button><div id="digest" hidden>@@DIGEST@@</div><div id="trend" hidden>@@TREND@@</div></div><aside>@@SIDE@@</aside></div>
+<div class="thead"><span>Sumber / waktu</span><span>Berita</span><span>Topik</span></div><main class="term">@@CARDS@@</main><button id="more">Muat lebih banyak</button><div id="digest" hidden>@@DIGEST@@</div><div id="trend" hidden>@@TREND@@</div></div><aside>@@SIDE@@</aside></div>
 <dialog id="dlg"></dialog>
 </div>
 <script>
@@ -178,7 +203,7 @@ $('.save').forEach(b=>b.onclick=()=>{
  show();
 });
 $('article').forEach(a=>{if(Date.now()/1000-a.dataset.t<86400)a.querySelector('b').textContent='Baru'});
-id('q').oninput=id('src').onchange=show;show();
+id('q').oninput=id('src').onchange=()=>show();show();
 let read=[],limit=24,onlyNew=false;
 const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 try{read=JSON.parse(get('read'))||[]}catch(e){}
@@ -199,6 +224,7 @@ $('article').forEach(a=>{
  const sh=document.createElement('button');sh.textContent='Bagikan';
  sh.onclick=async()=>{try{if(navigator.share)await navigator.share({url:u,title:a.querySelector('h3').textContent});else{await navigator.clipboard.writeText(u);sh.textContent='Link disalin'}}catch(e){}};
  a.querySelector('footer').append(sh);
+ const pv=document.createElement('button');pv.textContent='Intip';pv.onclick=()=>a.querySelector('.cover').click();a.querySelector('footer').append(pv);
  a.querySelector('h3 a').addEventListener('click',()=>{mark(u);show()});
  a.querySelector('.cover').onclick=()=>{
   const d=id('dlg'),x=document.createElement('button');x.textContent='Tutup';x.onclick=()=>d.close();
@@ -209,7 +235,13 @@ $('article').forEach(a=>{
 $('.kw').forEach(b=>b.onclick=()=>{view='home';topic='Semua';id('src').value='';id('q').value=b.textContent;limit=24;show();scrollTo(0,0)});
 id('more').onclick=()=>{limit+=24;show()};
 id('unread').onclick=()=>{onlyNew=!onlyNew;show()};
-id('layout').onclick=()=>{const l=$('main')[0].classList.toggle('list');id('layout').textContent=l?'Tampilan kartu':'Tampilan daftar'};
+id('layout').textContent='Tampilan kartu';
+id('layout').onclick=()=>{const t=$('main')[0].classList.toggle('term');id('layout').textContent=t?'Tampilan kartu':'Tampilan terminal';document.querySelector('.thead').hidden=!t};
+const viewShow=show;
+show=()=>{viewShow();document.querySelector('.thead').hidden=!$('main')[0].classList.contains('term')||$('main')[0].hidden};
+const tick=()=>id('clocks').innerHTML=[['SF','America/Los_Angeles'],['LON','Europe/London'],['BJ','Asia/Shanghai'],['WIB','Asia/Jakarta']]
+ .map(([n,z])=>`<span>${n}<b>${new Date().toLocaleTimeString('en-GB',{timeZone:z})}</b></span>`).join('');
+tick();setInterval(tick,1000);
 id('theme').onclick=()=>{const r=document.documentElement,d=r.dataset.t?r.dataset.t==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.t=d?'light':'dark';put('theme',r.dataset.t)};
 addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==id('q')){e.preventDefault();id('q').focus()}});
 show();
@@ -245,6 +277,16 @@ def side(items):
     chips = "".join(f'<button class="kw">{html.escape(w)}</button>' for w in hot)
     return f"<section><h3>Sedang ramai</h3><ol>{top}</ol></section><section><h3>Kata kunci hangat</h3>{chips}</section>"
 
+def stats(items):
+    day = [i for i in items if i[0] > time.time() - 86400]
+    count = {t: sum(t in topics(i) for i in day) for t in TOPICS}
+    hot = max(count, key=count.get)
+    model = next((i for i in items if i[1] != "arXiv" and "Model baru" in topics(i)), None)
+    boxes = [("Berita 24 jam", str(len(day))), ("Sumber aktif", f"{len({i[1] for i in items})}/{len(FEEDS)}"),
+             ("Topik terpanas", hot if count[hot] else "-")]
+    out = "".join(f"<div><small>{k}</small><b>{html.escape(v)}</b></div>" for k, v in boxes)
+    return out + (f"<div><small>Kabar model terakhir</small>{link(model)}</div>" if model else "")
+
 def render(items, failed):
     stamp = f"{datetime.now(WIB):%d/%m/%Y %H:%M}" + (f" (gagal: {', '.join(failed)})" if failed else "")
     parts = {
@@ -255,6 +297,7 @@ def render(items, failed):
         "DIGEST": digest(items),
         "TREND": trends(items),
         "SIDE": side(items),
+        "STATS": stats(items),
         "TICK": " ".join(link(i) for i in items[:8]),
     }
     return re.sub(r"@@(\w+)@@", lambda m: parts[m[1]], PAGE)
