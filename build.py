@@ -68,6 +68,8 @@ def card(i):
     d = datetime.fromtimestamp(ts, WIB)
     pic = f'<img src="{esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' if img else ""
     tags = topics(i)
+    hue = zlib.crc32(src.encode()) % 360
+    pic = f'<div class="cover" style="--h:{hue}"><span>{esc(src)}</span>{pic}</div>'
     return (f'<article data-s="{esc(src)}" data-g="{esc("|".join(tags))}" data-u="{esc(url)}" data-t="{ts}">{pic}'
             f'<small>{esc(src)}, {d:%d/%m %H:%M} <b></b></small><h3>{link(i)}</h3><p>{esc(text)}</p>'
             f'<footer><span>{esc(", ".join(tags))}</span><button class="save">Simpan</button></footer></article>')
@@ -122,14 +124,30 @@ small,p,footer span{color:var(--dim)} b{color:var(--a)} footer{margin-top:auto;d
 details,section{margin-bottom:1rem} summary{font-weight:700;cursor:pointer}
 .bar{display:flex;gap:.5rem;align-items:center;margin:.3rem 0} .bar span{width:11rem;flex:none} .bar i{height:1rem;background:var(--a);border-radius:3px}
 [hidden]{display:none!important}
+.wrap{max-width:80rem} header{background:linear-gradient(120deg,#1b1e9e,#2b2fd4 55%,#8b2fc9)}
+.tick{overflow:hidden;white-space:nowrap;background:var(--card);padding:.5rem 0} .tick div{display:inline-block;animation:t 90s linear infinite}
+.tick a{margin-right:2.5rem} .tick:hover div,.tick:focus-within div{animation-play-state:paused}
+@keyframes t{to{transform:translateX(-50%)}} @media(prefers-reduced-motion:reduce){.tick{overflow-x:auto}.tick div{animation:none}}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 20rem;gap:1.2rem;margin-top:.6rem} aside li{margin-bottom:.7rem} aside li small{display:block} aside ol{padding-left:1.2rem}
+@media(max-width:60rem){.cols{grid-template-columns:minmax(0,1fr)}}
+.cover{position:relative;aspect-ratio:16/9;border-radius:.4rem;overflow:hidden;background:linear-gradient(135deg,hsl(var(--h) 65% 35%),hsl(calc(var(--h) + 60) 70% 50%));display:grid;place-items:center;color:#fff;font:700 1.4rem Georgia,serif;margin-bottom:.6rem;cursor:pointer}
+.cover img{position:absolute;inset:0;height:100%;margin:0} .lead .cover{max-height:24rem;width:100%}
+article.read h3{color:var(--dim)} .kw{margin:0 .3rem .3rem 0} .tools{align-items:center;justify-content:flex-end} #count{margin-right:auto;color:var(--dim)}
+main.list{grid-template-columns:1fr} .list .cover,.list article p{display:none} #more{display:block;margin:1rem auto}
+dialog{max-width:36rem;width:92%;border:0;border-radius:.8rem;background:var(--card);color:var(--fg);padding:1.2rem} dialog::backdrop{background:#000a} dialog .cover img{position:absolute}
+:root[data-t=dark]{color-scheme:dark} :root[data-t=light]{color-scheme:light}
 </style>
 <header><h1>Arus AI</h1>Apa yang terjadi di dunia AI. Diperbarui @@TIME@@ WIB</header>
+<div class="tick"><div>@@TICK@@</div></div>
 <div class="wrap">
 <div class="tabs row"><button data-v="home">Beranda</button><button data-v="digest">Rangkuman harian</button><button data-v="trend">Tren</button><button data-v="saved">Disimpan</button></div>
 <div id="filters"><div class="row"><input id="q" type="search" placeholder="Cari berita" aria-label="Cari berita"><select id="src" aria-label="Sumber">@@SRC@@</select></div>
 <div class="row" id="topics">@@TOPICS@@</div></div>
 <p id="empty" hidden>Belum ada berita di sini. Ubah filter, atau tekan Simpan pada sebuah berita.</p>
-<main>@@CARDS@@</main><div id="digest" hidden>@@DIGEST@@</div><div id="trend" hidden>@@TREND@@</div>
+<div class="cols"><div>
+<div class="row tools"><span id="count"></span><button id="unread">Belum dibaca</button><button id="layout">Tampilan daftar</button><button id="theme">Gelap / terang</button></div>
+<main>@@CARDS@@</main><button id="more">Muat lebih banyak</button><div id="digest" hidden>@@DIGEST@@</div><div id="trend" hidden>@@TREND@@</div></div><aside>@@SIDE@@</aside></div>
+<dialog id="dlg"></dialog>
 </div>
 <script>
 const $=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x);
@@ -161,6 +179,40 @@ $('.save').forEach(b=>b.onclick=()=>{
 });
 $('article').forEach(a=>{if(Date.now()/1000-a.dataset.t<86400)a.querySelector('b').textContent='Baru'});
 id('q').oninput=id('src').onchange=show;show();
+let read=[],limit=24,onlyNew=false;
+const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+try{read=JSON.parse(get('read'))||[]}catch(e){}
+if(get('theme'))document.documentElement.dataset.t=get('theme');
+const base=show;
+show=()=>{base();let n=0;
+ $('article').forEach(a=>{const r=read.includes(a.dataset.u);a.classList.toggle('read',r);if(onlyNew&&r)a.hidden=true;
+  if(!a.hidden&&++n>limit)a.hidden=true});
+ $('article').forEach(a=>a.classList.remove('lead'));const l=$('article').find(a=>!a.hidden);if(l)l.classList.add('lead');
+ id('count').textContent=n+' berita';id('more').hidden=n<=limit||!(view==='home'||view==='saved');
+ document.querySelector('.tools').hidden=!(view==='home'||view==='saved');
+ id('unread').setAttribute('aria-pressed',onlyNew);
+};
+const mark=u=>{if(!read.includes(u)){read=[...read,u].slice(-500);put('read',JSON.stringify(read))}};
+$('article').forEach(a=>{
+ const u=a.dataset.u,h=(Date.now()/1000-a.dataset.t)/3600;
+ a.querySelector('small').append(h<1?' (baru saja)':h<24?` (${h|0} jam lalu)`:` (${h/24|0} hari lalu)`);
+ const sh=document.createElement('button');sh.textContent='Bagikan';
+ sh.onclick=async()=>{try{if(navigator.share)await navigator.share({url:u,title:a.querySelector('h3').textContent});else{await navigator.clipboard.writeText(u);sh.textContent='Link disalin'}}catch(e){}};
+ a.querySelector('footer').append(sh);
+ a.querySelector('h3 a').addEventListener('click',()=>{mark(u);show()});
+ a.querySelector('.cover').onclick=()=>{
+  const d=id('dlg'),x=document.createElement('button');x.textContent='Tutup';x.onclick=()=>d.close();
+  d.replaceChildren(...['.cover','small','h3','p'].map(q=>a.querySelector(q).cloneNode(true)),Object.assign(a.querySelector('h3 a').cloneNode(),{textContent:'Baca di sumber asli'}),document.createElement('br'),x);
+  mark(u);d.showModal();show();
+ };
+});
+$('.kw').forEach(b=>b.onclick=()=>{view='home';topic='Semua';id('src').value='';id('q').value=b.textContent;limit=24;show();scrollTo(0,0)});
+id('more').onclick=()=>{limit+=24;show()};
+id('unread').onclick=()=>{onlyNew=!onlyNew;show()};
+id('layout').onclick=()=>{const l=$('main')[0].classList.toggle('list');id('layout').textContent=l?'Tampilan kartu':'Tampilan daftar'};
+id('theme').onclick=()=>{const r=document.documentElement,d=r.dataset.t?r.dataset.t==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.t=d?'light':'dark';put('theme',r.dataset.t)};
+addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==id('q')){e.preventDefault();id('q').focus()}});
+show();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>"""
 
@@ -178,6 +230,21 @@ def png(n):
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
+STOP = set("the a an and or of to in on for with is are its how new from at by as ai your you we it this that what why can will more now".split())
+
+def side(items):
+    recent = [i for i in items if i[0] > time.time() - 3 * 86400 and i[1] != "arXiv"]
+    words = [{w for w in re.findall(r"[a-z0-9][a-z0-9.-]+[a-z0-9]", i[2].lower()) if w not in STOP} for i in recent]
+    freq = {}
+    for ws in words:
+        for w in ws:
+            freq[w] = freq.get(w, 0) + 1
+    ranked = sorted(zip(recent, words), key=lambda p: -sum(freq[w] - 1 for w in p[1]) / (len(p[1]) + 3))
+    top = "".join(f"<li>{link(i)}<small>{html.escape(i[1])}</small></li>" for i, _ in ranked[:7])
+    hot = sorted((w for w in freq if freq[w] > 1), key=lambda w: -freq[w])[:14]
+    chips = "".join(f'<button class="kw">{html.escape(w)}</button>' for w in hot)
+    return f"<section><h3>Sedang ramai</h3><ol>{top}</ol></section><section><h3>Kata kunci hangat</h3>{chips}</section>"
+
 def render(items, failed):
     stamp = f"{datetime.now(WIB):%d/%m/%Y %H:%M}" + (f" (gagal: {', '.join(failed)})" if failed else "")
     parts = {
@@ -187,6 +254,8 @@ def render(items, failed):
         "CARDS": "".join(card(i) for i in items),
         "DIGEST": digest(items),
         "TREND": trends(items),
+        "SIDE": side(items),
+        "TICK": " ".join(link(i) for i in items[:8]),
     }
     return re.sub(r"@@(\w+)@@", lambda m: parts[m[1]], PAGE)
 
