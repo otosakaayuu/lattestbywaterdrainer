@@ -18,7 +18,7 @@ def image(e):
     return html.unescape(m.group(1)) if m else ""
 
 def fetch(name, url):
-    r = requests.get(url, timeout=30, headers={"User-Agent": "ai-news-reader/1.0"})
+    r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0 (compatible; ai-news-reader/1.0)"})
     r.raise_for_status()
     items = []
     for e in feedparser.parse(r.content).entries[:30]:
@@ -170,7 +170,8 @@ def market_html():
     top = max((abs(x) for x, _ in rank), default=1) or 1
     bars = "".join(f'<div class="bar"><span>{E(n)}</span><div><i class="{"neg" if x < 0 else "pos"}" style="width:{abs(x)/top*50:.1f}%"></i></div><b class="{"down" if x < 0 else "up"}">{x:+.1f}%</b></div>' for x, n in rank)
     groups = "".join(f'<h2>{g}</h2><div class="charts">' + "".join(chart(n) for n, _ in l if n in MARKET) + "</div>" for g, l in GROUPS.items())
-    return f'<div class="charts two">{big}</div><div class="box"><h2>Relative strength, past month</h2>{bars}</div>{groups}<small>3-month charts from Yahoo Finance, as of the last site update.</small>'
+    heat = "".join(f'<div class="kpi q" style="border-top:0;background:color-mix(in srgb,{"#2fbf71" if v[1] >= 0 else "#f0616d"} {min(abs(v[1])*18+8, 60):.0f}%,var(--card))"><small style="color:var(--fg)">{E(n)}</small><b>{v[1]:+.2f}%</b></div>' for n, v in sorted(MARKET.items(), key=lambda x: -x[1][1]))
+    return f'<h2>Today’s heatmap</h2><div class="tiles">{heat}</div><div class="charts two">{big}</div><div class="box"><h2>Relative strength, past month</h2>{bars}</div>{groups}<small>3-month charts from Yahoo Finance, as of the last site update.</small>'
 
 def verdict(data):
     rows, score = [], 0
@@ -331,9 +332,16 @@ tbody tr:hover td{background:color-mix(in srgb,var(--a) 7%,transparent)}
 .run .top4 article{border:0;border-left:1px solid var(--l);padding:0 0 0 .8rem} .top4 article em{display:block}
 @media(max-width:60rem){.hero h3{font-size:1.2rem}}
 select{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--l);border-radius:5px;padding:.3rem .6rem}
+.q{font-variant-numeric:tabular-nums}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;margin-bottom:1.2rem}
+.kpi{background:var(--card);border:1px solid var(--l);border-top:2px solid var(--a);border-radius:8px;padding:.7rem}.kpi b{display:block;font-size:1.6rem}
+.dv{position:relative;height:.5rem;background:var(--l);border-radius:3px;min-width:5rem}.dv i{position:absolute;top:0;bottom:0;border-radius:3px}.dv:after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--dim)}
+.sg{display:grid;grid-template-columns:5rem 1fr 3.2rem 4.6rem;gap:.6rem;align-items:center;padding:.4rem 0;border-bottom:1px solid var(--l)}
+.bd{font-size:11px;text-align:center;border:1px solid currentColor;border-radius:4px}
+.hm{border-collapse:separate;border-spacing:2px;font-size:11px}.hm td,.hm th{text-align:center!important;padding:.4rem .2rem!important;border:0;min-width:2.8rem}
 </style>
 <div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Dark / light</button></div></div>
-<nav><div class="w row"><button data-v="today">Today</button><button data-v="brief">Full briefing</button><button data-v="market">Markets</button><button data-v="signal">Signals &amp; simulator</button><button data-v="shock">Correlation shocks</button><button data-v="macro">Outlook</button></div></nav>
+<nav><div class="w row"><button data-v="today">Today</button><button data-v="brief">Full briefing</button><button data-v="market">Markets</button><button data-v="signal">Signals</button><button data-v="shock">Correlation shocks</button><button data-v="macro">Outlook</button></div></nav>
 <main class="w">
 <div class="nums" id="nums"></div>
 <div data-page="today"><div class="trend">@@TREND@@</div>
@@ -345,7 +353,7 @@ select{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(
 <aside>@@ODDS@@<section class="box"><h2>Upcoming events</h2><div id="agenda"></div></section></aside></div></div>
 <div data-page="brief" class="run"><header class="ph"><h2>Full briefing</h2><p>Every headline by topic. Open a story for its summary.</p></header><div class="row"><button data-c="">All</button>@@CHIPS@@</div><p><input id="q" type="search" placeholder="Search headlines" aria-label="Search headlines"></p>@@RUN@@</div>
 <div data-page="market"><header class="ph"><h2>Markets</h2><p>Indices, stocks, macro and live crypto.</p></header><div class="row" id="tvtabs"></div><div id="mk"></div></div>
-<div data-page="signal"><header class="ph"><h2>Signals and simulator</h2><p>How macro indicators lean for each asset.</p></header><p id="snote"></p><div class="grid" id="sig"></div></div>
+<div data-page="signal"><header class="ph"><h2>Signals</h2><p>How macro indicators lean for each asset.</p></header><p id="snote"></p><div class="grid" id="sig"></div></div>
 <div data-page="shock"><header class="ph"><h2>Correlation shocks</h2><p>Rolling correlation, PCA, network structure and shock propagation.</p></header><div id="qc"></div></div>
 <div data-page="macro"><header class="ph"><h2>Outlook</h2><p>The market read, its drivers and what comes next.</p></header><div id="out"></div><h2>Next on the calendar</h2><div id="cal" class="grid"></div></div>
 </main>
@@ -599,7 +607,11 @@ async function depth(){const rows=[];for(const c of['BTC','ETH','SOL'])try{const
  const sum=(s,pc)=>s.filter(x=>Math.abs(x[0]/mid-1)<=pc).reduce((t,x)=>t+x[0]*x[1],0);
  for(const pc of[.001,.005,.01]){const B=sum(b.bids,pc),A=sum(b.asks,pc),full=Math.abs(b.bids.at(-1)[0]/mid-1)>=pc&&Math.abs(b.asks.at(-1)[0]/mid-1)>=pc;rows.push([c,'±'+pc*100+'%'+(full?'':' (partial)'),'$'+big(B),'$'+big(A),num((B-A)/(B+A)*100,'%')])}}catch(e){}
  if(id('depth'))id('depth').innerHTML=table(['Coin','Band','Bids','Asks','Imbalance'],rows)}
-function signal(){id('sig').innerHTML=SECTIONS.map(s=>box(s.label,table(['Asset','Score','Signal'],s.assets.map(a=>{let u=0,m=0;for(const k in C){const v=(C[k][a.id]||0)*(DIR[k]||0);u+=v;m+=Math.abs(v)}const r=m?u/m:0;return[a.id,num(r),`<b class="${r>=.3?'up':r<=-.3?'down':''}">${r>=.3?'LONG':r<=-.3?'SHORT':'NEUTRAL'}</b>`]})))).join('');id('snote').textContent=`Direction of all FRED indicators, data as of ${ASOF}. Score from -1 to +1. Not investment advice.`}
+const dv=x=>{const v=Math.max(-1,Math.min(1,x));return`<div class="dv"><i style="${v<0?'right':'left'}:50%;width:${Math.abs(v)*50}%;background:${v<0?'#f0616d':'#2fbf71'}"></i></div>`};
+const kpi=(l,v,c='')=>`<div class="kpi q"><small>${l}</small><b class="${c}">${v}</b></div>`;
+function signal(){let L=0,Sh=0,N=0;const h=SECTIONS.map(s=>{const rows=s.assets.map(a=>{let u=0,m=0;for(const k in C){const v=(C[k][a.id]||0)*(DIR[k]||0);u+=v;m+=Math.abs(v)}return{id:a.id,r:m?u/m:0}}).sort((a,b)=>b.r-a.r);
+ return box(s.label,rows.map(({id,r})=>{const t=r>=.3?'LONG':r<=-.3?'SHORT':'NEUTRAL';t=='LONG'?L++:t=='SHORT'?Sh++:N++;return`<div class="sg q"><b>${id}</b>${dv(r)}<span>${num(r)}</span><span class="bd ${r>=.3?'up':r<=-.3?'down':''}">${t}</span></div>`}).join(''))}).join('');
+ id('sig').innerHTML=`<div class="tiles wide">${kpi('Long',L,'up')}${kpi('Short',Sh,'down')}${kpi('Neutral',N)}</div>`+h;id('snote').textContent=`Direction of all FRED indicators, data as of ${ASOF}. Score from -1 to +1. Not investment advice.`}
 const CA=['S&P 500','Nasdaq','Nikkei','IHSG','VIX','Dollar Index','Yield US 10Y','Gold','Brent Oil','EUR/USD','Bitcoin','Ethereum'].filter(k=>S[k]);
 // returns on dates shared by all assets
 function panel(){const m=CA.map(k=>new Map(S[k])),days=[...m[0].keys()].filter(d=>m.every(x=>x.has(d)));return m.map(x=>ret(days.map(d=>x.get(d))))}
@@ -610,24 +622,26 @@ function mst(M){const inT=[0],e=[];while(inT.length<M.length){let b;for(const i 
 let src0=0,k0=-2;
 function shock(){if(CA.length<3){id('qc').textContent='Not enough data.';return}
  const R=panel(),now=R.map(r=>r.slice(-30)),M=matrix(now),L=matrix(R),N=CA.length;
- const heat=`<table><tr><th></th>${CA.map(k=>`<th>${k}</th>`).join('')}</tr>${M.map((r,i)=>`<tr><td>${CA[i]}</td>${r.map(c=>`<td style="background:rgba(${c<0?'240,97,109':'47,191,113'},${Math.abs(c)*.75})">${c.toFixed(2)}</td>`).join('')}</tr>`).join('')}</table>`;
+ const heat=`<table class="hm q"><tr><th></th>${CA.map(k=>`<th>${k}</th>`).join('')}</tr>${M.map((r,i)=>`<tr><td>${CA[i]}</td>${r.map(c=>`<td style="background:rgba(${c<0?'240,97,109':'47,191,113'},${Math.abs(c)*.75})">${c.toFixed(2)}</td>`).join('')}</tr>`).join('')}</table>`;
  const pos=CA.map((_,i)=>[300+230*Math.cos(i/N*6.283),210+165*Math.sin(i/N*6.283)]);
  const net=`<svg viewBox="0 0 600 420" style="height:auto;max-width:44rem;stroke-width:1">${mst(M).map(([i,j,,c])=>`<line x1="${pos[i][0]}" y1="${pos[i][1]}" x2="${pos[j][0]}" y2="${pos[j][1]}" stroke="${c<0?'#f0616d':'#2fbf71'}" stroke-width="${1+Math.abs(c)*6}"/>`).join('')}${pos.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="currentColor"/><text x="${p[0]}" y="${p[1]-12}" text-anchor="middle" fill="currentColor" stroke="none" font-size="13">${CA[i]}</text>`).join('')}</svg>`;
  const br=[];M.forEach((r,i)=>r.forEach((c,j)=>{if(j>i)br.push([CA[i]+' / '+CA[j],c,L[i][j],c-L[i][j]])}));br.sort((a,b)=>Math.abs(b[3])-Math.abs(a[3]));
  const hist=[];for(let t=30;t<=R[0].length;t+=3)hist.push(eig1(matrix(R.map(r=>r.slice(t-30,t)))));const ar=eig1(M),pct=hist.filter(x=>x<=ar).length/hist.length*100;
  const move=sd(now[src0])*k0;
- id('qc').innerHTML=box('Systemic concentration (PCA)',`<h3>${(ar*100).toFixed(0)}% of variance in the first component, ${pct.toFixed(0)}th percentile of the past year</h3>`,'Higher values mean assets move together and diversification is weaker.')
+ id('qc').innerHTML=`<div class="tiles">${kpi('PC1 variance',(ar*100).toFixed(0)+'%')}${kpi('1Y percentile',pct.toFixed(0),pct>70?'down':'up')}${kpi('Average |ρ|',mean(br.map(x=>Math.abs(x[1]))).toFixed(2))}${kpi('Breaks above 0.4',br.filter(x=>Math.abs(x[3])>.4).length)}${kpi('Regime',pct>70?'Herding':pct<30?'Dispersed':'Normal')}</div>`
+ +box('Absorption ratio, past year',`<svg viewBox="0 0 300 100" preserveAspectRatio="none" style="height:9rem;color:var(--a)"><polyline vector-effect="non-scaling-stroke" points="${hist.map((v,i)=>`${i/(hist.length-1||1)*300},${95-(v-Math.min(...hist))/((Math.max(...hist)-Math.min(...hist))||1)*90}`).join(' ')}"/></svg>`,'Share of variance in the first component. Rising means diversification is weakening.')
  +box('Conditional shock propagation',`<p><select id="ss">${CA.map((k,i)=>`<option value="${i}" ${i==src0?'selected':''}>${k}</option>`).join('')}</select> <select id="sk">${[-3,-2,-1,1,2,3].map(k=>`<option ${k==k0?'selected':''} value="${k}">${k>0?'+':''}${k} sigma</option>`).join('')}</select> = ${(move*100).toFixed(2)}% daily move</p>`+table(['Asset','Expected move','Beta','Correlation','R²'],CA.map((k,j)=>[k,j,M[src0][j]*sd(now[j])/sd(now[src0])]).filter(x=>x[1]!=src0).map(([k,j,b])=>[k,b*move*100,b,M[src0][j]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([k,e,b,c])=>[k,num(e,'%'),b.toFixed(2),c.toFixed(2),(c*c).toFixed(2)])),'Linear estimate from the last 30 shared sessions. Low R² means a weak relationship. Yield is measured as a relative change.')
  +box('Correlation matrix, 30 sessions',heat)+box('Minimum spanning tree',net,'The strongest links by distance √(2(1−ρ)). Green is positive, red is negative.')
- +box('Largest correlation breaks',table(['Pair','30D','1Y','Change'],br.slice(0,8).map(x=>[x[0],x[1].toFixed(2),x[2].toFixed(2),num(x[3])])));
+ +box('Largest correlation breaks',br.slice(0,8).map(x=>`<div class="sg q" style="grid-template-columns:minmax(9rem,14rem) 1fr 3.5rem 7rem"><span>${x[0]}</span>${dv(x[3])}<span>${num(x[3])}</span><small>1Y ${x[2].toFixed(2)} → ${x[1].toFixed(2)}</small></div>`).join(''),'Current 30-session correlation against the 1-year level.');
  id('ss').onchange=e=>{src0=+e.target.value;shock()};id('sk').onchange=e=>{k0=+e.target.value;shock()}}
 function outlook(){const F=[['Equity trend','S&P 500',1],['Growth leadership','Nasdaq',1],['Volatility','VIX',-1],['Dollar','Dollar Index',-1],['Rates','Yield US 10Y',-1],['Oil impulse','Brent Oil',-1],['Crypto risk appetite','Bitcoin',1]].filter(f=>S[f[1]]).map(([name,k,s])=>{const x=st(k),score=Math.max(-1,Math.min(1,s*(.6*x.mom+.4*x.z/2)));return{name,x,score}});
  if(F.length<4){id('out').innerHTML=box('Outlook','Not enough market data.');return}
  const c=Math.round(mean(F.map(f=>f.score))*100),reg=c>=25?'Risk-on':c<=-25?'Risk-off':'Neutral / transition',agree=F.filter(f=>Math.sign(f.score)===Math.sign(c)).length;
  const s=[...F].sort((a,b)=>b.score-a.score),all=Object.values(G).flat().filter(k=>S[k]&&k!=='VIX'&&k!=='Yield US 10Y').map(st).sort((a,b)=>b.mom-a.mom);
  const lv=all.filter(x=>['S&P 500','Bitcoin','Gold','Dollar Index','Brent Oil'].includes(x.k));
- id('out').innerHTML=box(`${reg}: composite ${c>0?'+':''}${c} on a -100 to +100 scale`,`<p>${agree} of ${F.length} factors agree with the composite sign. Strongest support: ${s[0].name} (${s[0].score.toFixed(2)}). Largest drag: ${s.at(-1).name} (${s.at(-1).score.toFixed(2)}).</p>`)
- +box('Factor attribution',table(['Factor','Proxy','Score','1M','3M'],F.map(f=>[f.name,f.x.k,num(f.score),num(f.x.m,'%'),num(f.x.q,'%')])),'Score = 60% volatility-adjusted 3M momentum + 40% distance from the 50D average, signed for risk assets and capped at ±1.')
+ const col=c>=25?'#2fbf71':c<=-25?'#f0616d':'#e0b040',an=Math.PI*(1-(c+100)/200);
+ id('out').innerHTML=`<div class="grid"><div class="box" style="text-align:center"><svg viewBox="0 0 200 115" style="height:auto;max-width:22rem"><path d="M20 100A80 80 0 0 1 180 100" stroke="var(--l)" stroke-width="14"/><line x1="100" y1="100" x2="${100+70*Math.cos(an)}" y2="${100-70*Math.sin(an)}" stroke="${col}" stroke-width="4"/><circle cx="100" cy="100" r="6" fill="${col}" stroke="none"/></svg><h1 style="color:${col}">${c>0?'+':''}${c}</h1><h3>${reg}</h3><p>${agree} of ${F.length} factors agree. Support: ${s[0].name}. Drag: ${s.at(-1).name}.</p></div>`
+ +box('Factor attribution',s.map(f=>`<div class="sg q" style="grid-template-columns:9rem 1fr 3.5rem"><span>${f.name}</span>${dv(f.score)}<span>${num(f.score)}</span></div>`).join(''),'60% volatility-adjusted 3M momentum plus 40% distance from the 50D average, capped at ±1.')+'</div>'
  +box('Levels that change the view',table(['Asset','Last','50D average','Gap','Trigger'],lv.map(x=>[x.k,n(x.last),n(x.ma),num((x.last/x.ma-1)*100,'%'),`A close ${x.last>x.ma?'below':'above'} ${n(x.ma)} flips the short-term trend`])))
  +box('Cross-asset momentum ranking',table(['Asset','Risk-adjusted momentum','Trend','Ann. vol'],all.map(x=>[x.k,num(x.mom),['Down','Mixed','Up'][x.t],x.vol.toFixed(1)+'%'])),'A rules-based read of price data, not investment advice.')}
 function show(){
