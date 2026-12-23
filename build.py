@@ -158,6 +158,9 @@ main.term{display:block;border:1px solid var(--line)}
 .term footer{grid-column:3;grid-row:1/3;flex-wrap:wrap;margin:0;align-content:start}
 @media(min-width:44rem){.thead{display:grid;grid-template-columns:9rem minmax(0,1fr) 11rem;gap:1rem;padding:.4rem .8rem;font:600 11px var(--mono);text-transform:uppercase;color:var(--dim)}}
 @media(max-width:44rem){.term article,.term article.lead{display:flex}}
+.cols.wide{grid-template-columns:minmax(0,1fr)} .wide aside{display:none}
+#macro iframe{width:100%;height:85vh;border:1px solid var(--line);border-radius:8px;background:#06080b}
+.widget{margin-bottom:1rem;border:1px solid var(--line);border-radius:8px;overflow:hidden} .widget a{font-size:11px;color:var(--dim)}
 </style>
 <div class="top"><i>AI</i><strong>ArusBoard<small>Signal Terminal</small></strong><div id="clocks"></div><span class="live">● LIVE</span></div>
 <header><h1>Arus AI</h1>Data diperbarui @@TIME@@ WIB</header>
@@ -165,13 +168,13 @@ main.term{display:block;border:1px solid var(--line)}
 <div class="stats">@@STATS@@</div>
 <div class="tick"><div>@@TICK@@</div></div>
 <div class="wrap">
-<div class="tabs row"><button data-v="home">Beranda</button><button data-v="digest">Rangkuman harian</button><button data-v="trend">Tren</button><button data-v="saved">Disimpan</button></div>
+<div class="tabs row"><button data-v="home">📰 Berita</button><button data-v="macro">📊 Macro</button><button data-v="market">📈 Market</button><button data-v="digest">Rangkuman harian</button><button data-v="trend">Tren</button><button data-v="saved">Disimpan</button></div>
 <div id="filters"><div class="row"><input id="q" type="search" placeholder="Cari berita" aria-label="Cari berita"><select id="src" aria-label="Sumber">@@SRC@@</select></div>
 <div class="row" id="topics">@@TOPICS@@</div></div>
 <p id="empty" hidden>Belum ada berita di sini. Ubah filter, atau tekan Simpan pada sebuah berita.</p>
 <div class="cols"><div>
 <div class="row tools"><span id="count"></span><button id="unread">Belum dibaca</button><button id="layout">Tampilan daftar</button><button id="theme">Gelap / terang</button></div>
-<div class="thead"><span>Sumber / waktu</span><span>Berita</span><span>Topik</span></div><main class="term">@@CARDS@@</main><button id="more">Muat lebih banyak</button><div id="digest" hidden>@@DIGEST@@</div><div id="trend" hidden>@@TREND@@</div></div><aside>@@SIDE@@</aside></div>
+<div class="thead"><span>Sumber / waktu</span><span>Berita</span><span>Topik</span></div><main class="term">@@CARDS@@</main><button id="more">Muat lebih banyak</button><div id="digest" hidden>@@DIGEST@@</div><div id="trend" hidden>@@TREND@@</div><div id="macro" hidden></div><div id="market" hidden></div></div><aside>@@SIDE@@</aside></div>
 <dialog id="dlg"></dialog>
 </div>
 <script>
@@ -242,9 +245,42 @@ show=()=>{viewShow();document.querySelector('.thead').hidden=!$('main')[0].class
 const tick=()=>id('clocks').innerHTML=[['SF','America/Los_Angeles'],['LON','Europe/London'],['BJ','Asia/Shanghai'],['WIB','Asia/Jakarta']]
  .map(([n,z])=>`<span>${n}<b>${new Date().toLocaleTimeString('en-GB',{timeZone:z})}</b></span>`).join('');
 tick();setInterval(tick,1000);
+const widget=(name,cfg)=>{
+ const box=document.createElement('div'),sc=document.createElement('script');
+ box.className='widget tradingview-widget-container';
+ box.innerHTML='<div class="tradingview-widget-container__widget"></div><a href="https://www.tradingview.com/" target="_blank" rel="noopener">Data pasar oleh TradingView</a>';
+ sc.src=`https://s3.tradingview.com/external-embedding/embed-widget-${name}.js`;sc.async=true;
+ const light=document.documentElement.dataset.t==='light';
+ sc.textContent=JSON.stringify({colorTheme:light?'light':'dark',locale:'id',width:'100%',...cfg});
+ box.append(sc);id('market').append(box);
+};
+const sym=(t,l)=>({s:t,d:l});
+const loadMarket=()=>{
+ widget('market-overview',{height:520,showChart:true,tabs:[
+  {title:'Kripto',symbols:[sym('BINANCE:BTCUSDT','Bitcoin'),sym('BINANCE:ETHUSDT','Ethereum'),sym('BINANCE:SOLUSDT','Solana')]},
+  {title:'Saham AI',symbols:[sym('NASDAQ:NVDA','Nvidia'),sym('NASDAQ:MSFT','Microsoft'),sym('NASDAQ:GOOGL','Alphabet'),sym('NASDAQ:META','Meta'),sym('NASDAQ:AMD','AMD')]},
+  {title:'Forex & emas',symbols:[sym('FX:EURUSD','EUR/USD'),sym('FX:USDJPY','USD/JPY'),sym('FX_IDC:USDIDR','USD/IDR'),sym('OANDA:XAUUSD','Emas')]}]});
+ widget('stock-heatmap',{height:500,dataSource:'SPX500',blockSize:'market_cap_basic',blockColor:'change',grouping:'sector'});
+ widget('crypto-coins-heatmap',{height:500,dataSource:'Crypto',blockSize:'market_cap_calc',blockColor:'change'});
+ widget('events',{height:500,importanceFilter:'0,1',countryFilter:'us,eu,gb,jp,cn,id'});
+};
+const pages=show;
+show=()=>{
+ pages();
+ const extra=view==='macro'||view==='market';
+ id('macro').hidden=view!=='macro';id('market').hidden=view!=='market';
+ document.querySelector('.cols').classList.toggle('wide',extra);
+ $('.stats,.tick').forEach(e=>e.hidden=extra);
+ if(view==='macro'&&!id('macro').firstChild)id('macro').innerHTML='<p><a href="https://otosakaayuu.github.io/Macro-Correlation/" target="_blank" rel="noopener">Buka MacroBoard layar penuh</a></p><iframe title="MacroBoard" src="https://otosakaayuu.github.io/Macro-Correlation/"></iframe>';
+ if(view==='market'&&!id('market').firstChild)loadMarket();
+ history.replaceState(null,'',view==='home'?location.pathname:'#'+view);
+};
+const route=()=>{view=['macro','market','digest','trend','saved'].includes(location.hash.slice(1))?location.hash.slice(1):'home';show()};
+addEventListener('hashchange',route);
 id('theme').onclick=()=>{const r=document.documentElement,d=r.dataset.t?r.dataset.t==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.t=d?'light':'dark';put('theme',r.dataset.t)};
 addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==id('q')){e.preventDefault();id('q').focus()}});
 show();
+route();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>"""
 
