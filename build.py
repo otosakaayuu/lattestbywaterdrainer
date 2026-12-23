@@ -147,15 +147,25 @@ def chart(name, big=False):
             f'<stop offset="0" stop-color="{c}" stop-opacity=".45"/><stop offset="1" stop-color="{c}" stop-opacity="0"/></linearGradient></defs>'
             f'<polygon style="fill:url(#{gid});stroke:none" points="0,100 {pts} 300,100"/><polyline vector-effect="non-scaling-stroke" points="{pts}"/></svg></div>')
 
+def tape():
+    return "".join(f'<span><b>{E(n)}</b> {v[0]:,.2f} <i class="{"down" if v[1] < 0 else "up"}">{v[1]:+.2f}%</i></span>' for n, v in MARKET.items())
+
 def market_html():
     if not MARKET:
         return "<p>Data pasar belum berhasil diambil. Cek log Actions.</p>"
-    big = "".join(chart(n, True) for n in ("S&P 500", "Nasdaq") if n in MARKET)
-    rank = sorted((v[2], n) for n, v in MARKET.items() if n not in ("VIX", "Yield US 10Y", "QQQ"))[::-1]
-    top = max((abs(x) for x, _ in rank), default=1) or 1
-    bars = "".join(f'<div class="bar"><span>{E(n)}</span><div><i class="{"neg" if x < 0 else "pos"}" style="width:{abs(x)/top*50:.1f}%"></i></div><b class="{"down" if x < 0 else "up"}">{x:+.1f}%</b></div>' for x, n in rank)
-    groups = "".join(f'<h2>{g}</h2><div class="charts">' + "".join(chart(n) for n, _ in l if n in MARKET) + "</div>" for g, l in GROUPS.items())
-    return f'<div class="charts two">{big}</div><div class="box"><h2>Siapa paling kuat sebulan ini</h2>{bars}</div>{groups}<small>Grafik 3 bulan dari Yahoo Finance, diambil saat situs diperbarui.</small>'
+    cls = lambda x: "down" if x < 0 else "up"
+    def row(n):
+        last, day, month, p = MARKET[n]
+        q = (p[-1] / p[0] - 1) * 100
+        lo, hi = min(p), max(p)
+        pts = " ".join(f"{i/max(len(p)-1,1)*100:.1f},{22-(v-lo)/((hi-lo) or 1)*20:.1f}" for i, v in enumerate(p))
+        heat = lambda x: f'<td class="{cls(x)}" style="background:rgba({"255,77,94" if x < 0 else "0,200,120"},{min(abs(x)/25,.35):.2f})">{x:+.2f}%</td>'
+        return (f'<tr><td><b>{E(n)}</b></td><td>{last:,.2f}</td>{heat(day)}{heat(month)}{heat(q)}'
+                f'<td class="{cls(q)}"><svg class="spk" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline vector-effect="non-scaling-stroke" points="{pts}"/></svg></td>'
+                f'<td><small>{lo:,.2f} - {hi:,.2f}</small></td></tr>')
+    head = "<tr><th>Instrumen</th><th>Terakhir</th><th>1H</th><th>1B</th><th>3B</th><th>Tren 3B</th><th>Rentang 3B</th></tr>"
+    panels = "".join(f'<div class="box scroll"><h2>{g}</h2><table>{head}{"".join(row(n) for n, _ in l if n in MARKET)}</table></div>' for g, l in GROUPS.items())
+    return f'<div class="grid quotes">{panels}</div><small>1H = hari, 1B = bulan, 3B = 3 bulan. Sumber: Yahoo Finance, saat situs diperbarui.</small>'
 
 def verdict(data):
     rows, score = [], 0
@@ -163,7 +173,7 @@ def verdict(data):
         nonlocal score
         score += point
         cls, label = ("up", "Mendukung") if point > 0 else ("down", "Menekan") if point < 0 else ("", "Netral")
-        rows.append(f'<tr><td>{name}</td><td class="{cls}">{label}</td><td>{text}</td></tr>')
+        rows.append(f'<tr><td><b>{name}</b></td><td>{text}</td><td class="{cls}">{label}</td><td class="{cls}">{point:+d}</td></tr>')
     for name, good_up, limit in (("S&P 500", 1, 1), ("Nasdaq", 1, 1), ("Bitcoin", 1, 5), ("Indeks dolar", -1, 1), ("Yield US 10Y", -1, 2), ("Minyak Brent", -1, 5)):
         if name in MARKET:
             m = MARKET[name][2]
@@ -178,7 +188,7 @@ def verdict(data):
     elif score <= -2:
         mood, line = "Risk-off", "Pasar cenderung bertahan dan menghindari risiko."
     else:
-        mood, line = "Campuran", "Sinyalnya saling bertabrakan, belum ada arah yang tegas."
+        mood, line = "Netral", "Sinyal lintas aset berlawanan. Belum ada dasar untuk posisi searah yang agresif."
     news = [i for c, v in data.items() if c != "Indonesia" for i in v[:15]]
     found = [analyze(i) for i in news]
     count = {}
@@ -189,10 +199,11 @@ def verdict(data):
     pos, neg = sum(t == "positif" for t, _ in found), sum(t == "negatif" for t, _ in found)
     watch = "".join(f"<li><b>{E(n)}</b> ({c} berita): {next(t[3] for t in THEMES if t[0] == n)}</li>" for n, c in hot)
     themes = ", ".join(n.lower() for n, _ in hot) or "belum jelas"
-    short = (f'<div class="box lead"><small>Intinya sekarang</small><h2>{mood}</h2><p>{line} Berita luar paling banyak soal {E(themes)}, '
-             f'dengan {pos} judul bernada positif dan {neg} negatif.</p></div>')
-    full = (short + f'<div class="box scroll"><h2>Kenapa begitu</h2><table><tr><th>Indikator</th><th>Efek ke aset berisiko</th><th>Angka</th></tr>{"".join(rows)}</table></div>'
-            f'<div class="box"><h2>Yang perlu diperhatikan</h2><ul>{watch}</ul></div><small>Disusun otomatis dengan aturan sederhana dari harga dan kata kunci berita. Bukan saran investasi.</small>')
+    stats = "".join(f"<div><small>{k}</small><strong>{v}</strong></div>" for k, v in (
+        ("Posisi pasar", mood), ("Skor lintas aset", f"{score:+d} / {len(rows)}"), ("Sentimen judul", f"{pos} positif, {neg} negatif"), ("Tema dominan", E(themes))))
+    short = f'<div class="box lead"><h2>Pandangan pasar</h2><p>{line}</p><div class="nums">{stats}</div></div>'
+    full = (short + f'<div class="box scroll"><h2>Faktor penentu</h2><table><tr><th>Indikator</th><th>Perubahan / level</th><th>Dampak ke aset berisiko</th><th>Skor</th></tr>{"".join(rows)}</table></div>'
+            + radar() + f'<div class="box"><h2>Risiko yang dipantau</h2><ul>{watch}</ul></div><small>Disusun otomatis dari harga dan kata kunci berita. Bukan saran investasi.</small>')
     return short, full
 
 BOARD = "https://otosakaayuu.github.io/Macro-Correlation/"
@@ -254,14 +265,14 @@ def render(data, failed):
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:15]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Gagal diambil: {', '.join(failed)}" if failed else ""),
-        "TREND": trend, "SHORT": short, "RADAR": radar(), "BOARD": BOARD, "FULL": full, "MARKET": market_html(), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "TREND": trend, "TAPE": tape(), "SHORT": short, "RADAR": radar(), "BOARD": BOARD, "FULL": full, "MARKET": market_html(), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} artikel dari {len({i[1] for i in lead})} media", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
         "ODDS": f"<section class='box'><h2>Peluang di Polymarket</h2><ul>{o}</ul><em>Harga pasar saat diperbarui, bukan kepastian.</em></section>" if o else ""}
     return re.sub(r"@@(\w+)@@", lambda m: parts[m[1]], PAGE)
 
 PAGE = r"""<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hola Bitches</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<title>Macro Terminal</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:light-dark(#f6f7f9,#090d13);--card:light-dark(#fff,#111823);--fg:light-dark(#141b26,#e8edf3);--dim:light-dark(#586476,#8d99ab);--a:light-dark(#00775f,#2ee6bd);--l:light-dark(#d7dde5,#222d3c)}
@@ -302,12 +313,18 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 .ch{background:var(--card);border:1px solid var(--l);border-radius:14px;padding:.9rem .9rem 0;overflow:hidden} .ch>small:first-child{display:block} .ch strong{display:block;font-size:1.5rem} .ch svg{display:block;height:6rem;margin:.5rem -.9rem 0;width:calc(100% + 1.8rem)} .ch.big svg{height:15rem} .ch.big strong{font-size:2.4rem}
 .bar{display:grid;grid-template-columns:8rem 1fr 4.5rem;gap:.6rem;align-items:center;margin:.25rem 0;font-size:13px} .bar div{position:relative;height:.9rem} .bar i{position:absolute;top:0;bottom:0;border-radius:3px} .bar .pos{left:50%;background:#2fbf71} .bar .neg{right:50%;background:#f0616d}
 .lead h2{font-size:2rem;color:var(--a)}
+:root,:root.light{color-scheme:dark;--bg:#000;--card:#0b0e13;--fg:#e6e8eb;--dim:#8b93a1;--a:#ffa028;--l:#232a35}
+body{font-size:14px;border-top:2px solid var(--a)} h1,h2,h3{font-family:'IBM Plex Sans',sans-serif} h1{font-size:1.4rem} .head h1{color:var(--a);letter-spacing:.04em}
+.box h2,.run h2{font-size:.95rem;color:var(--a);border-bottom:1px solid var(--l);padding-bottom:.4rem} .box,.ch,.nums>div,.an{border-radius:2px} .box{padding:.8rem;margin-bottom:.8rem} .lead{border-left:1px solid var(--l);border-top:2px solid var(--a)}
+button{border-radius:2px} #theme{display:none} table,.nums strong,.tape{font-family:ui-monospace,'IBM Plex Mono',Consolas,monospace;font-variant-numeric:tabular-nums} td,th{white-space:nowrap} td:last-child{white-space:normal} th{color:var(--dim);font-weight:400} tr:hover td{background-color:#151b24}
+.tape{display:flex;gap:1.5rem;overflow-x:auto;white-space:nowrap;padding:.35rem 2.5vw;background:#0b0e13;border-block:1px solid var(--l);font-size:12px;margin-top:.6rem} .tape i{font-style:normal}
+.quotes{grid-template-columns:repeat(auto-fit,minmax(min(38rem,100%),1fr))} svg.spk{width:90px;height:24px;stroke-width:1.5}
 </style>
-<div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Gelap / terang</button></div></div>
+<div class="w head"><div><h1>MACRO TERMINAL</h1><small>Makro, berita, dan pasar lintas aset</small></div><div><small>@@DATE@@</small> <button id="theme">Gelap / terang</button></div></div>
+<div class="tape">@@TAPE@@</div>
 <nav><div class="w row"><button data-v="today">Hari ini</button><button data-v="brief">Briefing lengkap</button><button data-v="market">Pasar</button><button data-v="macro">Kesimpulan</button><button data-v="board">MacroBoard</button></div></nav>
 <main class="w">
-<div data-page="today">@@SHORT@@@@RADAR@@<div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
-<div class="hero">@@COVER@@<div><em>Fokus hari ini</em><h1>@@LEADH@@</h1></div></div><div class="top4">@@TOP@@</div>
+<div data-page="today">@@SHORT@@@@RADAR@@<div class="nums" id="nums"></div><div class="box"><h2>Berita utama</h2><h1>@@LEADH@@</h1></div><div class="top4">@@TOP@@</div>
 <div class="cols"><div>
 <div class="box lead"><h2>Sekilas berita utama</h2><p>@@LEADP@@</p>@@LEADS@@<p><b>Liputan:</b> @@COUNT@@</p><ul>@@OLDER@@</ul></div>
 
@@ -625,7 +642,7 @@ def main():
     (out / "sw.js").write_text(SW)
     for n in (192, 512):
         (out / f"icon-{n}.png").write_bytes(png(n))
-    (out / "manifest.json").write_text(json.dumps({"name": "Hola Bitches", "short_name": "Hola", "start_url": "./", "display": "standalone",
+    (out / "manifest.json").write_text(json.dumps({"name": "Macro Terminal", "short_name": "Terminal", "start_url": "./", "display": "standalone",
         "background_color": "#090d13", "theme_color": "#090d13",
         "icons": [{"src": f"icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in (192, 512)]}))
     print("situs ditulis")
