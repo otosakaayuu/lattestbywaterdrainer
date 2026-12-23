@@ -26,8 +26,8 @@ def fetch(name, url):
         link = e.get("link", "")
         if t and link.startswith("http"):
             text = clean(e.get("summary", ""))
-            if len(text) > 140:
-                text = text[:140].rsplit(" ", 1)[0] + "…"
+            if len(text) > 320:
+                text = text[:320].rsplit(" ", 1)[0] + "…"
             items.append((calendar.timegm(t), name, clean(e.get("title", "")), link, text, image(e)))
     return items
 
@@ -78,18 +78,6 @@ def odds():
         print("odds:", ex, file=sys.stderr)
         return ""
 
-def indices():
-    out = []
-    for name, sym in (("S&P 500", "%5EGSPC"), ("QQQ", "QQQ")):
-        try:
-            r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1mo&interval=1d", timeout=30, headers={"User-Agent": "Mozilla/5.0"})
-            r.raise_for_status()
-            p = [x for x in r.json()["chart"]["result"][0]["indicators"]["quote"][0]["close"] if x]
-            out.append([name, p[-1], (p[-1] / p[-2] - 1) * 100, p])
-        except Exception as ex:
-            print(name, ex, file=sys.stderr)
-    return out
-
 # analisa otomatis berbasis kata kunci
 THEMES = [
  ("Suku bunga", r"\b(rates?|fed|ecb|central bank|suku bunga)\b", "USD, emas, saham, kripto", "Sinyal bunga naik biasanya menekan aset berisiko; bunga turun sebaliknya."),
@@ -99,7 +87,7 @@ THEMES = [
  ("ETF & institusi", r"\b(etf|institution\w*|fund|treasury)\b", "BTC, ETH, saham", "Arus dana besar bisa menopang permintaan; lihat nilainya."),
  ("AI & chip", r"\b(ai|chips?|nvidia|openai|anthropic)\b", "NVDA, QQQ, semikonduktor", "Berdampak ke ekspektasi belanja modal teknologi."),
 ]
-UP = r"\b(surg\w+|jump\w*|rall\w+|gains?|rises?|soar\w*|record|approv\w+|deal|ceasefire|naik|menguat)\b"
+UP = r"\b(surg\w+|jump\w*|rall\w+|gains?|rises?|soar\w*|record|approv\w+|ceasefire|naik|menguat)\b"
 DOWN = r"\b(falls?|drops?|plunge\w*|crash\w*|kills?|attack\w*|strikes?|lawsuit|ban\w*|cuts? jobs|hack\w*|turun|melemah)\b"
 
 def analyze(i):
@@ -121,9 +109,99 @@ def pulse(data):
         rows.append(f"<div><b>{E(c)}</b><br><span class='up'>{t.count('positif')} positif</span> · <span class='down'>{t.count('negatif')} negatif</span> · {t.count('netral')} netral</div>")
     return "".join(rows)
 
+CATS["Indonesia"] = CATS.pop("Indonesia")
+
+GROUPS = {
+ "Indeks": [("S&P 500","^GSPC"),("Nasdaq","^IXIC"),("Dow Jones","^DJI"),("Nikkei","^N225"),("IHSG","^JKSE"),("VIX","^VIX")],
+ "Saham teknologi": [("Nvidia","NVDA"),("Apple","AAPL"),("Microsoft","MSFT"),("Alphabet","GOOGL"),("Amazon","AMZN"),("Tesla","TSLA")],
+ "Makro": [("Indeks dolar","DX-Y.NYB"),("Yield US 10Y","^TNX"),("Emas","GC=F"),("Minyak Brent","BZ=F"),("EUR/USD","EURUSD=X"),("USD/IDR","IDR=X")],
+ "Kripto": [("Bitcoin","BTC-USD"),("Ethereum","ETH-USD"),("Solana","SOL-USD")],
+}
+MARKET = {}
+
+def load_market():
+    for name, sym in [x for g in GROUPS.values() for x in g] + [("QQQ", "QQQ")]:
+        try:
+            r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/" + requests.utils.quote(sym),
+                             params={"range": "3mo", "interval": "1d"}, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+            r.raise_for_status()
+            p = [x for x in r.json()["chart"]["result"][0]["indicators"]["quote"][0]["close"] if x]
+            if len(p) > 22:
+                MARKET[name] = (p[-1], (p[-1]/p[-2]-1)*100, (p[-1]/p[-22]-1)*100, p)
+        except Exception as ex:
+            print(name, ex, file=sys.stderr)
+
+def indices():
+    return [[n, MARKET[n][0], MARKET[n][1], MARKET[n][3]] for n in ("S&P 500", "QQQ") if n in MARKET]
+
+def chart(name, big=False):
+    last, day, month, p = MARKET[name]
+    lo, span = min(p), (max(p) - min(p)) or 1
+    pts = " ".join(f"{i/(len(p)-1)*300:.1f},{92-(v-lo)/span*84:.1f}" for i, v in enumerate(p))
+    c = "#2fbf71" if month >= 0 else "#f0616d"
+    gid = "g" + re.sub(r"\W", "", name) + ("b" if big else "")
+    return (f'<div class="ch{" big" if big else ""}"><small>{E(name)}</small><strong>{last:,.2f}</strong>'
+            f'<span class="{"down" if day < 0 else "up"}">{day:+.2f}% hari ini</span> <small>{month:+.1f}% sebulan</small>'
+            f'<svg viewBox="0 0 300 100" preserveAspectRatio="none" style="color:{c}"><defs><linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1">'
+            f'<stop offset="0" stop-color="{c}" stop-opacity=".45"/><stop offset="1" stop-color="{c}" stop-opacity="0"/></linearGradient></defs>'
+            f'<polygon style="fill:url(#{gid});stroke:none" points="0,100 {pts} 300,100"/><polyline vector-effect="non-scaling-stroke" points="{pts}"/></svg></div>')
+
+def market_html():
+    if not MARKET:
+        return "<p>Data pasar belum berhasil diambil. Cek log Actions.</p>"
+    big = "".join(chart(n, True) for n in ("S&P 500", "Nasdaq") if n in MARKET)
+    rank = sorted((v[2], n) for n, v in MARKET.items() if n not in ("VIX", "Yield US 10Y", "QQQ"))[::-1]
+    top = max((abs(x) for x, _ in rank), default=1) or 1
+    bars = "".join(f'<div class="bar"><span>{E(n)}</span><div><i class="{"neg" if x < 0 else "pos"}" style="width:{abs(x)/top*50:.1f}%"></i></div><b class="{"down" if x < 0 else "up"}">{x:+.1f}%</b></div>' for x, n in rank)
+    groups = "".join(f'<h2>{g}</h2><div class="charts">' + "".join(chart(n) for n, _ in l if n in MARKET) + "</div>" for g, l in GROUPS.items())
+    return f'<div class="charts two">{big}</div><div class="box"><h2>Siapa paling kuat sebulan ini</h2>{bars}</div>{groups}<small>Grafik 3 bulan dari Yahoo Finance, diambil saat situs diperbarui.</small>'
+
+def verdict(data):
+    rows, score = [], 0
+    def add(name, point, text):
+        nonlocal score
+        score += point
+        cls, label = ("up", "Mendukung") if point > 0 else ("down", "Menekan") if point < 0 else ("", "Netral")
+        rows.append(f'<tr><td>{name}</td><td class="{cls}">{label}</td><td>{text}</td></tr>')
+    for name, good_up, limit in (("S&P 500", 1, 1), ("Nasdaq", 1, 1), ("Bitcoin", 1, 5), ("Indeks dolar", -1, 1), ("Yield US 10Y", -1, 2), ("Minyak Brent", -1, 5)):
+        if name in MARKET:
+            m = MARKET[name][2]
+            add(name, good_up * (1 if m > limit else -1 if m < -limit else 0), f"{m:+.1f}% dalam sebulan")
+    if "VIX" in MARKET:
+        v = MARKET["VIX"][0]
+        add("VIX", 1 if v < 17 else -1 if v > 22 else 0, f"level {v:.1f}")
+    if len(rows) < 4:
+        mood, line = "Belum bisa disimpulkan", "Data pasar tidak cukup."
+    elif score >= 2:
+        mood, line = "Risk-on", "Pasar cenderung mau mengambil risiko."
+    elif score <= -2:
+        mood, line = "Risk-off", "Pasar cenderung bertahan dan menghindari risiko."
+    else:
+        mood, line = "Campuran", "Sinyalnya saling bertabrakan, belum ada arah yang tegas."
+    news = [i for c, v in data.items() if c != "Indonesia" for i in v[:15]]
+    found = [analyze(i) for i in news]
+    count = {}
+    for _, th in found:
+        if th:
+            count[th[0]] = count.get(th[0], 0) + 1
+    hot = sorted(count.items(), key=lambda x: -x[1])[:3]
+    pos, neg = sum(t == "positif" for t, _ in found), sum(t == "negatif" for t, _ in found)
+    watch = "".join(f"<li><b>{E(n)}</b> ({c} berita): {next(t[3] for t in THEMES if t[0] == n)}</li>" for n, c in hot)
+    themes = ", ".join(n.lower() for n, _ in hot) or "belum jelas"
+    short = (f'<div class="box lead"><small>Intinya sekarang</small><h2>{mood}</h2><p>{line} Berita luar paling banyak soal {E(themes)}, '
+             f'dengan {pos} judul bernada positif dan {neg} negatif.</p></div>')
+    full = (short + f'<div class="box scroll"><h2>Kenapa begitu</h2><table><tr><th>Indikator</th><th>Efek ke aset berisiko</th><th>Angka</th></tr>{"".join(rows)}</table></div>'
+            f'<div class="box"><h2>Yang perlu diperhatikan</h2><ul>{watch}</ul></div><small>Disusun otomatis dengan aturan sederhana dari harga dan kata kunci berita. Bukan saran investasi.</small>')
+    return short, full
+
 def render(data, failed):
-    items = sorted((i for v in data.values() for i in v), reverse=True)
+    load_market()
+    for v in data.values():
+        v.sort(key=lambda i: (analyze(i)[1] is not None, i[0]), reverse=True)
+    short, full = verdict(data)
+    items = sorted((i for c, v in data.items() if c != "Indonesia" for i in v), reverse=True) or sorted((i for v in data.values() for i in v), reverse=True)
     groups = cluster([i for i in items if i[0] > time.time() - 2 * 86400] or items)
+    groups.sort(key=lambda g: analyze(g[0])[1] is None)
     lead = groups[0]
     top = groups[1:5]
     cover = "".join(f'<img src="{E(u)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">'
@@ -135,17 +213,17 @@ def render(data, failed):
                     + (f'<details><summary>{len(g)-1} liputan terkait</summary><ul>' + "".join(f"<li>{src(i)} {a(i)}</li>" for i in g[1:6]) + "</ul></details>" if len(g) > 1 else "")
                     + "</article>" for g in groups[5:13])
     chips = "".join(f'<button data-c="{E(c)}">{E(c)}</button>' for c in data)
-    run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:12]) + "</section>" for c, v in data.items() if v)
+    run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:15]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Gagal diambil: {', '.join(failed)}" if failed else ""),
-        "TREND": trend, "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "TREND": trend, "SHORT": short, "FULL": full, "MARKET": market_html(), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} artikel dari {len({i[1] for i in lead})} media", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
         "ODDS": f"<section class='box'><h2>Peluang di Polymarket</h2><ul>{o}</ul><em>Harga pasar saat diperbarui, bukan kepastian.</em></section>" if o else ""}
     return re.sub(r"@@(\w+)@@", lambda m: parts[m[1]], PAGE)
 
 PAGE = r"""<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Arus: berita, pasar, makro</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<title>Hola Bitches</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:light-dark(#f6f7f9,#090d13);--card:light-dark(#fff,#111823);--fg:light-dark(#141b26,#e8edf3);--dim:light-dark(#586476,#8d99ab);--a:light-dark(#00775f,#2ee6bd);--l:light-dark(#d7dde5,#222d3c)}
@@ -182,11 +260,15 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 .meter{justify-content:flex-start!important;align-items:flex-end!important;gap:3px!important} .meter i{width:5px;background:var(--l);border-radius:1px} .meter i.on{background:currentColor} .meter em{margin-left:auto}
 #dirs,#mtabs,#imp,#cats{margin:.5rem 0} .sticky{position:sticky;top:3.4rem;background:var(--bg);padding:.4rem 0;z-index:1}
 .scroll{overflow-x:auto} .wk{min-width:44rem} .wk td,.wk th{text-align:left;vertical-align:top;padding:.6rem}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr));gap:.9rem;margin-bottom:1.5rem} .charts.two{grid-template-columns:repeat(auto-fit,minmax(min(30rem,100%),1fr))}
+.ch{background:var(--card);border:1px solid var(--l);border-radius:14px;padding:.9rem .9rem 0;overflow:hidden} .ch>small:first-child{display:block} .ch strong{display:block;font-size:1.5rem} .ch svg{display:block;height:6rem;margin:.5rem -.9rem 0;width:calc(100% + 1.8rem)} .ch.big svg{height:15rem} .ch.big strong{font-size:2.4rem}
+.bar{display:grid;grid-template-columns:8rem 1fr 4.5rem;gap:.6rem;align-items:center;margin:.25rem 0;font-size:13px} .bar div{position:relative;height:.9rem} .bar i{position:absolute;top:0;bottom:0;border-radius:3px} .bar .pos{left:50%;background:#2fbf71} .bar .neg{right:50%;background:#f0616d}
+.lead h2{font-size:2rem;color:var(--a)}
 </style>
-<div class="w head"><div><h1>Arus</h1><small>Berita, pasar, makro</small></div><div><small>@@DATE@@</small> <button id="theme">Gelap / terang</button></div></div>
-<nav><div class="w row"><button data-v="today">Hari ini</button><button data-v="brief">Briefing lengkap</button><button data-v="market">Pasar</button><button data-v="macro">Makro</button></div></nav>
+<div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Gelap / terang</button></div></div>
+<nav><div class="w row"><button data-v="today">Hari ini</button><button data-v="brief">Briefing lengkap</button><button data-v="market">Pasar</button><button data-v="macro">Kesimpulan</button></div></nav>
 <main class="w">
-<div data-page="today"><div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
+<div data-page="today">@@SHORT@@<div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
 <div class="hero">@@COVER@@<div><em>Fokus hari ini</em><h1>@@LEADH@@</h1></div></div><div class="top4">@@TOP@@</div>
 <div class="cols"><div>
 <div class="box lead"><h2>Sekilas berita utama</h2><p>@@LEADP@@</p>@@LEADS@@<p><b>Liputan:</b> @@COUNT@@</p><ul>@@OLDER@@</ul></div>
@@ -194,18 +276,8 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 <h2>Kabar terkini</h2>@@WIRES@@</div>
 <aside>@@ODDS@@<section class="box"><h2>Agenda terdekat</h2><div id="agenda"></div></section></aside></div></div>
 <div data-page="brief" class="run"><div class="row"><button data-c="">Semua</button>@@CHIPS@@</div><p><small>Nada dan catatan dibuat otomatis dari kata kunci. Bisa keliru, dan bukan saran investasi.</small></p><div class="nums">@@PULSE@@</div><p><input id="q" type="search" placeholder="Cari judul" aria-label="Cari judul"></p>@@RUN@@</div>
-<div data-page="market"><h2>Heatmap Binance, 40 pasangan teramai</h2><div id="heat" class="heat">Memuat…</div>
-<div class="grid"><div class="box"><h3>Naik terbesar 24 jam</h3><div id="gain"></div></div><div class="box"><h3>Turun terbesar 24 jam</h3><div id="lose"></div></div>
-<div class="box"><h3>Harga antar CEX</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid: funding dan open interest</h3><div id="hl"></div></div>
-<div class="box wide"><h3>DEX teramai (DexScreener)</h3><div id="dex"></div></div></div></div>
-<div data-page="macro">
-<div class="nums" id="rem"></div>
-<div class="row" id="mtabs"><button data-m="sig">Signal board</button><button data-m="cal">Kalender ekonomi</button></div>
-<div data-sub="sig"><div class="sticky"><div class="row" id="groups"></div><div class="row" id="inds"></div><div class="row" id="dirs"></div></div><div class="box lead" id="insight"></div><div id="board"></div>
-<small>Arah dan persentase berasal dari tabel skor tetap di MacroBoard, bukan hasil pengukuran langsung.</small></div>
-<div data-sub="cal"><h2>Jadwal bertanggal</h2><div id="cal" class="grid"></div>
-<h2>Pola rilis rutin</h2><p>Hari dan jam (UTC) adalah kebiasaan umum, bukan tanggal pasti.</p>
-<div class="row" id="imp"></div><div class="row" id="cats"></div><div class="box scroll" id="week"></div></div></div>
+<div data-page="market">@@MARKET@@<h2>Kripto langsung</h2><div class="grid"><div class="box"><h3>Harga antar CEX</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid</h3><div id="hl"></div></div><div class="box wide"><h3>DEX teramai</h3><div id="dex"></div></div></div></div>
+<div data-page="macro">@@FULL@@<h2>Agenda berikutnya</h2><div id="cal" class="grid"></div></div>
 </main>
 <script>
 const $=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x),done={};
@@ -231,16 +303,6 @@ async function prices(){
  }catch(e){out.push(`<div><small>${c}</small><br>Belum bisa dimuat</div>`)}
  id('nums').innerHTML=out.join('');
 }
-async function binance(){
- try{
-  const all=(await J(BN+'ticker/24hr')).filter(t=>t.symbol.endsWith('USDT')&&!/^(USDC|FDUSD|TUSD|USD1|EUR|USDE)USDT$/.test(t.symbol)&&+t.quoteVolume>5e6);
-  all.sort((a,b)=>b.quoteVolume-a.quoteVolume);
-  id('heat').innerHTML=all.slice(0,40).map(t=>{const c=+t.priceChangePercent,v=Math.sqrt(t.quoteVolume)/300;
-   return `<div class="tile" style="flex:${v} 1 ${Math.max(5,v/4)}rem;background:hsl(${c<0?355:150} 55% ${22+Math.min(Math.abs(c),10)*2}%)"><b>${esc(t.symbol.slice(0,-4))}</b>${c.toFixed(2)}%</div>`}).join('');
-  const by=[...all].sort((a,b)=>b.priceChangePercent-a.priceChangePercent),rows=l=>table(['Koin','Harga','24j'],l.map(t=>[esc(t.symbol.slice(0,-4)),n(t.lastPrice,6),pc(t.priceChangePercent)]));
-  id('gain').innerHTML=rows(by.slice(0,8));id('lose').innerHTML=rows(by.slice(-8).reverse());
- }catch(e){id('heat').textContent='Binance belum bisa diakses dari jaringan ini.'}
-}
 async function cex(){
  const src=[c=>J(`${BN}ticker/price?symbol=${c}USDT`).then(d=>+d.price),
   c=>J(`https://www.okx.com/api/v5/market/ticker?instId=${c}-USDT`).then(d=>+d.data[0].last),
@@ -262,172 +324,6 @@ async function dex(){
  const pairs=res.flatMap(r=>r.value?.pairs||[]).filter(p=>p.liquidity?.usd>1e6).sort((a,b)=>b.volume.h24-a.volume.h24).slice(0,12);
  id('dex').innerHTML=table(['Pasangan','DEX / chain','Harga USD','24j','Volume','Likuiditas'],pairs.map(p=>[`<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.baseToken.symbol)}/${esc(p.quoteToken.symbol)}</a>`,esc(p.dexId+' / '+p.chainId),n(p.priceUsd),pc(p.priceChange?.h24||0),'$'+big(p.volume.h24),'$'+big(p.liquidity.usd)]));
 }
-/* logika dari MacroBoard */
-const IND_GROUPS=[
-  {id:'crypto',label:'Crypto',inds:[
-    {id:'TOTAL',desc:'Total crypto mkt cap naik'},
-    {id:'TOTAL2',desc:'Crypto ex-BTC naik'},
-    {id:'TOTAL3',desc:'Crypto ex-BTC & ETH naik'},
-    {id:'OTHERS',desc:'Alt caps naik'},
-    {id:'OTHERS.D',desc:'Alt dominance naik'},
-  ]},
-  {id:'fxsent',label:'FX & Sentiment',inds:[
-    {id:'DXY',desc:'Dollar Index (DXY) naik'},
-    {id:'VIX',desc:'Fear gauge (VIX) naik'},
-    {id:'MOVE',desc:'Bond volatility (MOVE) naik'},
-  ]},
-  {id:'bonds',label:'Bonds',inds:[
-    {id:'US02Y',desc:'US 2Y yield naik'},
-    {id:'US10Y',desc:'US 10Y yield naik'},
-  ]},
-  {id:'macro',label:'Macro / Fed',inds:[
-    {id:'WALCL',desc:'Fed balance sheet naik'},
-    {id:'RRPONTSY',desc:'Reverse repo naik'},
-    {id:'PCEPILFE',desc:'Core PCE naik'},
-    {id:'CPIAUCSL',desc:'CPI naik'},
-    {id:'WTREGEN',desc:'Treasury reserves naik'},
-    {id:'UNRATE',desc:'Unemployment naik'},
-    {id:'FEDFUNDS',desc:'Fed funds rate naik'},
-    {id:'M2SL',desc:'M2 money supply naik'},
-    {id:'GDPC1',desc:'Real GDP naik'},
-    {id:'RECPROUS',desc:'Recession probability naik'},
-    {id:'T5YIE',desc:'5Y breakeven inflation naik'},
-    {id:'HG1',desc:'Copper futures naik'},
-  ]},
-];
-
-const C={
-  'TOTAL':{BTC:2,ETH:2,ALT:2},
-  'TOTAL2':{BTC:0,ETH:2,ALT:2},
-  'TOTAL3':{BTC:0,ETH:0,ALT:2},
-  'OTHERS':{BTC:-1,ETH:0,ALT:2},
-  'OTHERS.D':{BTC:-1,ETH:0,ALT:2},
-  'DXY':{BTC:-1,ETH:-1,ALT:-1,GOLD:-2,SILVER:-1,OIL:-1,COPPER:-1,EURUSD:-2,USDJPY:1,EURJPY:0,EURAUD:1,AUDJPY:-1,CADJPY:-1,EURCAD:0,AUDCAD:0,AUDUSD:-2,GBPCAD:0,USDCAD:1,GBPUSD:-1,EURGBP:0,USDCHF:1,NZDJPY:-1,AUDCHF:-2,AUDNZD:0,CHFJPY:0,EURCHF:0,EURNZD:1,GBPAUD:1,SPY:0,QQQ:-1},
-  'VIX':{BTC:-2,ETH:-2,ALT:-2,GOLD:1,SILVER:0,OIL:-1,COPPER:-2,EURUSD:-1,USDJPY:-2,EURJPY:-2,EURAUD:1,AUDJPY:-2,CADJPY:-2,EURCAD:1,AUDCAD:-1,AUDUSD:-1,GBPCAD:-1,USDCAD:1,GBPUSD:-1,EURGBP:1,USDCHF:-1,NZDJPY:-2,AUDCHF:-2,AUDNZD:0,CHFJPY:-1,EURCHF:-1,EURNZD:1,GBPAUD:1,SPY:-2,QQQ:-2},
-  'MOVE':{BTC:-1,ETH:-1,ALT:-1,GOLD:0,SILVER:-1,OIL:-1,COPPER:-1,EURUSD:-1,USDJPY:0,EURJPY:-1,EURAUD:0,AUDJPY:-1,CADJPY:-1,EURCAD:0,AUDCAD:-1,AUDUSD:-1,GBPCAD:-1,USDCAD:1,GBPUSD:-1,EURGBP:0,USDCHF:0,NZDJPY:-1,AUDCHF:-1,AUDNZD:0,CHFJPY:0,EURCHF:-1,EURNZD:0,GBPAUD:0,SPY:-1,QQQ:-1},
-  'US02Y':{BTC:-1,ETH:-1,ALT:-1,GOLD:-1,SILVER:-1,OIL:0,COPPER:0,EURUSD:-2,USDJPY:2,EURJPY:1,EURAUD:1,AUDJPY:1,CADJPY:1,EURCAD:-1,AUDCAD:-1,AUDUSD:-1,GBPCAD:-1,USDCAD:1,GBPUSD:-1,EURGBP:0,USDCHF:2,NZDJPY:1,AUDCHF:-1,AUDNZD:0,CHFJPY:1,EURCHF:1,EURNZD:0,GBPAUD:0,SPY:-1,QQQ:-2},
-  'US10Y':{BTC:-1,ETH:-1,ALT:-1,GOLD:-2,SILVER:-1,OIL:0,COPPER:0,EURUSD:-1,USDJPY:2,EURJPY:1,EURAUD:0,AUDJPY:1,CADJPY:1,EURCAD:-1,AUDCAD:-1,AUDUSD:-1,GBPCAD:0,USDCAD:1,GBPUSD:-1,EURGBP:0,USDCHF:1,NZDJPY:1,AUDCHF:-1,AUDNZD:0,CHFJPY:1,EURCHF:0,EURNZD:0,GBPAUD:0,SPY:-1,QQQ:-2},
-  'WALCL':{BTC:2,ETH:2,ALT:2,GOLD:2,SILVER:2,OIL:1,COPPER:1,EURUSD:1,USDJPY:-1,EURJPY:1,EURAUD:-1,AUDJPY:2,CADJPY:1,EURCAD:0,AUDCAD:1,AUDUSD:2,GBPCAD:1,USDCAD:-1,GBPUSD:1,EURGBP:0,USDCHF:-1,NZDJPY:2,AUDCHF:2,AUDNZD:0,CHFJPY:1,EURCHF:1,EURNZD:1,GBPAUD:-1,SPY:2,QQQ:2},
-  'RRPONTSY':{BTC:-1,ETH:-1,ALT:-1,GOLD:-1,SILVER:-1,OIL:0,COPPER:-1,EURUSD:-1,USDJPY:1,EURJPY:-1,EURAUD:0,AUDJPY:-1,CADJPY:-1,EURCAD:0,AUDCAD:-1,AUDUSD:-1,GBPCAD:-1,USDCAD:1,GBPUSD:-1,EURGBP:0,USDCHF:1,NZDJPY:-1,AUDCHF:-1,AUDNZD:0,CHFJPY:0,EURCHF:-1,EURNZD:-1,GBPAUD:0,SPY:-1,QQQ:-1},
-  'PCEPILFE':{BTC:-1,ETH:-1,ALT:-1,GOLD:0,SILVER:0,OIL:1,COPPER:0,EURUSD:-1,USDJPY:1,EURJPY:0,EURAUD:0,AUDJPY:0,CADJPY:0,EURCAD:0,AUDCAD:0,AUDUSD:-1,GBPCAD:0,USDCAD:1,GBPUSD:-1,EURGBP:0,USDCHF:1,NZDJPY:0,AUDCHF:-1,AUDNZD:0,CHFJPY:0,EURCHF:0,EURNZD:0,GBPAUD:0,SPY:-1,QQQ:-1},
-  'CPIAUCSL':{BTC:-1,ETH:-1,ALT:-1,GOLD:1,SILVER:1,OIL:1,COPPER:1,EURUSD:-1,USDJPY:1,EURJPY:0,EURAUD:0,AUDJPY:0,CADJPY:0,EURCAD:0,AUDCAD:0,AUDUSD:-1,GBPCAD:0,USDCAD:0,GBPUSD:-1,EURGBP:0,USDCHF:0,NZDJPY:0,AUDCHF:-1,AUDNZD:0,CHFJPY:0,EURCHF:0,EURNZD:0,GBPAUD:0,SPY:-1,QQQ:-1},
-  'WTREGEN':{BTC:-1,ETH:-1,ALT:-1,GOLD:-1,SILVER:-1,OIL:0,COPPER:-1,EURUSD:-1,USDJPY:1,EURJPY:-1,EURAUD:0,AUDJPY:-1,CADJPY:-1,EURCAD:0,AUDCAD:-1,AUDUSD:-1,GBPCAD:-1,USDCAD:1,GBPUSD:-1,EURGBP:0,USDCHF:1,NZDJPY:-1,AUDCHF:-1,AUDNZD:0,CHFJPY:0,EURCHF:-1,EURNZD:0,GBPAUD:0,SPY:-1,QQQ:-1},
-  'UNRATE':{BTC:-1,ETH:-1,ALT:-1,GOLD:1,SILVER:0,OIL:-1,COPPER:-2,EURUSD:0,USDJPY:-1,EURJPY:-1,EURAUD:0,AUDJPY:-2,CADJPY:-2,EURCAD:1,AUDCAD:-1,AUDUSD:-1,GBPCAD:0,USDCAD:1,GBPUSD:0,EURGBP:0,USDCHF:-1,NZDJPY:-2,AUDCHF:-1,AUDNZD:0,CHFJPY:-1,EURCHF:-1,EURNZD:0,GBPAUD:0,SPY:-1,QQQ:-1},
-  'FEDFUNDS':{BTC:-2,ETH:-2,ALT:-2,GOLD:-1,SILVER:-1,OIL:0,COPPER:0,EURUSD:-2,USDJPY:2,EURJPY:1,EURAUD:1,AUDJPY:1,CADJPY:1,EURCAD:-1,AUDCAD:-1,AUDUSD:-2,GBPCAD:-1,USDCAD:2,GBPUSD:-1,EURGBP:0,USDCHF:2,NZDJPY:1,AUDCHF:-1,AUDNZD:0,CHFJPY:1,EURCHF:1,EURNZD:-1,GBPAUD:0,SPY:-1,QQQ:-2},
-  'M2SL':{BTC:2,ETH:2,ALT:2,GOLD:2,SILVER:1,OIL:1,COPPER:1,EURUSD:1,USDJPY:-1,EURJPY:0,EURAUD:-1,AUDJPY:1,CADJPY:1,EURCAD:0,AUDCAD:1,AUDUSD:1,GBPCAD:1,USDCAD:-1,GBPUSD:1,EURGBP:0,USDCHF:-1,NZDJPY:1,AUDCHF:1,AUDNZD:0,CHFJPY:0,EURCHF:0,EURNZD:0,GBPAUD:-1,SPY:2,QQQ:2},
-  'GDPC1':{BTC:1,ETH:1,ALT:1,GOLD:-1,SILVER:1,OIL:2,COPPER:2,EURUSD:0,USDJPY:1,EURJPY:1,EURAUD:-1,AUDJPY:2,CADJPY:2,EURCAD:-1,AUDCAD:0,AUDUSD:1,GBPCAD:-1,USDCAD:-1,GBPUSD:1,EURGBP:0,USDCHF:1,NZDJPY:1,AUDCHF:1,AUDNZD:1,CHFJPY:1,EURCHF:1,EURNZD:-1,GBPAUD:-1,SPY:2,QQQ:2},
-  'RECPROUS':{BTC:-2,ETH:-2,ALT:-2,GOLD:2,SILVER:-1,OIL:-2,COPPER:-2,EURUSD:-1,USDJPY:-2,EURJPY:-2,EURAUD:1,AUDJPY:-2,CADJPY:-2,EURCAD:1,AUDCAD:-1,AUDUSD:-1,GBPCAD:-1,USDCAD:1,GBPUSD:-1,EURGBP:1,USDCHF:-1,NZDJPY:-2,AUDCHF:-2,AUDNZD:0,CHFJPY:-1,EURCHF:-1,EURNZD:1,GBPAUD:1,SPY:-2,QQQ:-2},
-  'T5YIE':{BTC:1,ETH:0,ALT:0,GOLD:2,SILVER:1,OIL:1,COPPER:1,EURUSD:0,USDJPY:1,EURJPY:0,EURAUD:0,AUDJPY:0,CADJPY:0,EURCAD:0,AUDCAD:0,AUDUSD:0,GBPCAD:0,USDCAD:0,GBPUSD:0,EURGBP:0,USDCHF:0,NZDJPY:0,AUDCHF:0,AUDNZD:0,CHFJPY:0,EURCHF:0,EURNZD:0,GBPAUD:0,SPY:-1,QQQ:-1},
-  'HG1':{BTC:1,ETH:1,ALT:0,GOLD:-1,SILVER:1,OIL:1,COPPER:2,EURUSD:1,USDJPY:1,EURJPY:1,EURAUD:-2,AUDJPY:2,CADJPY:1,EURCAD:-1,AUDCAD:1,AUDUSD:2,GBPCAD:0,USDCAD:-1,GBPUSD:1,EURGBP:0,USDCHF:0,NZDJPY:1,AUDCHF:2,AUDNZD:1,CHFJPY:1,EURCHF:0,EURNZD:-1,GBPAUD:-2,SPY:1,QQQ:1},
-};
-
-const REASONS={
-  BTC:{TOTAL:'Kapitalisasi total naik → fresh money masuk ke crypto.',DXY:'Dollar kuat → BTC sebagai risk asset tertekan.',VIX:'Fear naik → BTC dijual pertama sebagai high-beta risk asset.',WALCL:'Fed cetak uang → likuiditas banjir → BTC naik kuat.',FEDFUNDS:'Rate naik → cost of capital naik, BTC tidak punya yield → dijual.',M2SL:'M2 naik → uang beredar → BTC naik (lag 6-12 bulan).',RECPROUS:'Resesi risk → semua risk assets dijual, BTC paling parah.'},
-  ETH:{DXY:'Dollar kuat → ETH tertekan.',VIX:'Fear tinggi → ETH dijual, lebih volatile dari BTC.',WALCL:'Likuiditas banjir → ETH naik, seringkali lebih kencang dari BTC.',FEDFUNDS:'Rate naik → ETH lebih tertekan karena dianggap lebih berisiko.'},
-  ALT:{TOTAL:'Alt season → altcoins outperform.',VIX:'Fear tinggi → altcoin paling cepat dijual.',FEDFUNDS:'Rate naik → alts paling tidak disukai (paling berisiko).',WALCL:'Likuiditas banjir → alts bisa naik 3-10x lebih kencang dari BTC.'},
-  GOLD:{DXY:'Gold dihargai USD → dollar kuat = gold turun. Korelasi negatif terkuat.',VIX:'Fear naik → gold naik sebagai safe haven klasik.',US10Y:'Real yield naik → opportunity cost memegang gold naik → gold turun.',WALCL:'QE → inflasi expectations naik → gold naik sebagai hedge.',RECPROUS:'Resesi → investor beli gold sebagai aset aman.',T5YIE:'Breakeven inflasi naik → real yield turun → gold paling diuntungkan.',FEDFUNDS:'Rate naik → USD kuat + real yield naik → double pressure gold.'},
-  SILVER:{DXY:'Silver dihargai USD → dollar kuat → silver turun.',WALCL:'Likuiditas banjir → silver naik, lebih agresif dari gold.'},
-  OIL:{DXY:'Oil dihargai USD → dollar kuat → oil turun.',GDPC1:'GDP naik → permintaan energi global naik → oil naik.',RECPROUS:'Resesi → permintaan oil turun drastis.',VIX:'Risk-off → demand outlook turun → oil turun.'},
-  COPPER:{DXY:'Copper dihargai USD → dollar kuat → copper turun.',GDPC1:'GDP naik → konstruksi & manufaktur naik → copper melonjak.',RECPROUS:'Resesi → permintaan industri collapse → copper crash.'},
-  SPY:{VIX:'Fear naik → equities dijual. VIX dan SPY selalu berlawanan.',WALCL:'QE → likuiditas naik → saham AS naik kuat.',FEDFUNDS:'Rate naik → valuasi (P/E) tertekan → SPY turun.'},
-  QQQ:{DXY:'Dollar kuat → earnings tech tertekan + growth premium turun.',VIX:'Fear naik → tech dijual duluan, QQQ lebih volatile dari SPY.',WALCL:'Likuiditas banjir → QQQ naik kencang, tech = beta tertinggi.',FEDFUNDS:'Rate naik → growth stocks sangat terdampak (DCF jauh ke depan).'},
-};
-function getReason(id,ind,s,dir){
-  if(!s||s===0)return null;
-  const m=REASONS[id];
-  if(m&&m[ind])return dir===1?m[ind]:`${ind} turun → efek kebalikan: ${id} cenderung ${s>0?'naik':'turun'}.`;
-  if(id.length===6){
-    const sc=s,bull=sc>0,st=Math.abs(sc)===2;
-    if(ind==='DXY')return `Dollar ${dir===1?'menguat':'melemah'} → ${id} ${bull?'naik':'turun'}${st?' kuat':''}.`;
-    if(ind==='VIX'&&['AUDJPY','CADJPY','NZDJPY','AUDCHF'].includes(id))return `Fear ${dir===1?'naik':'turun'} → ${id.slice(0,3)} (risk) ${bull?'dibeli':'dijual'}, ${id.slice(3,6)} (safe haven) ${bull?'dijual':'dibeli'}.`;
-    if(ind==='WALCL'||ind==='M2SL')return `Likuiditas ${dir===1?'banjir':'ketat'} → ${id} ${bull?'naik':'turun'}${st?' kuat':''}.`;
-    return `Korelasi historis: ${id} ${bull?'naik':'turun'}${st?' kuat':''} saat ${ind} ${dir===1?'naik':'turun'}.`;
-  }
-  return null;
-}
-
-const INSIGHTS={
-  'TOTAL+1':['TOTAL','Total Crypto Bullish','Mkt cap total naik → fresh money masuk. BTC, ETH, alts semua cenderung naik.'],
-  'TOTAL-1':['TOTAL','Total Crypto Bearish','Mkt cap turun → uang keluar dari crypto. Waspadai breakdown support.'],
-  'DXY+1':['DXY','Dollar Wrecking Ball','DXY naik → hampir semua aset risiko tertekan. "Master switch" pasar global.'],
-  'DXY-1':['DXY','Dollar Melemah — Risk On','DXY turun → komoditas, EM FX, crypto, equities cenderung naik.'],
-  'VIX+1':['VIX','Maximum Fear — Risk Off','VIX naik → jual crypto, saham, commodity. Uang masuk gold, JPY, CHF.'],
-  'VIX-1':['VIX','Fear Turun — Risk On','VIX turun → risk assets kembali dibeli.'],
-  'US02Y+1':['US02Y','2Y Yield Naik — Fed Hawkish','Fed akan lebih agresif → USD menguat, gold & crypto turun.'],
-  'US10Y+1':['US10Y','10Y Yield Naik — Higher for Longer','Growth stocks (QQQ) dan gold paling terdampak. USDJPY naik.'],
-  'US10Y-1':['US10Y','10Y Yield Turun — Kondisi Melonggar','Cost of capital turun → growth stocks dan gold naik.'],
-  'WALCL+1':['WALCL','Fed QE — Likuiditas Banjir','Fed cetak uang → semua risk assets naik. Kondisi paling bullish.'],
-  'WALCL-1':['WALCL','Fed QT — Likuiditas Menyusut','Fed menarik likuiditas → tekanan ke semua risk assets.'],
-  'FEDFUNDS+1':['FEDFUNDS','Fed Rate Naik — Pengetatan','USD spike, crypto tertekan, USDJPY naik. "Don\'t fight the Fed."'],
-  'FEDFUNDS-1':['FEDFUNDS','Fed Rate Turun — Pivot','Cost of capital turun → crypto, gold, equities semua rally.'],
-  'M2SL+1':['M2SL','M2 Naik — Money Supply Bertambah','Lebih banyak uang → BTC dan gold naik (lag 6-12 bulan).'],
-  'RECPROUS+1':['RECPROUS','⚠ Resesi Probability Naik','Alarm terbesar: gold naik, semua risk assets turun, JPY & CHF kuat.'],
-  'T5YIE+1':['T5YIE','Inflasi Expectation Naik','Breakeven naik → real yield turun → gold sangat diuntungkan.'],
-  'HG1+1':['HG1','Copper Naik — Global Growth Bullish','Copper barometer ekonomi dunia. AUD naik tajam, equities naik.'],
-  'HG1-1':['HG1','Copper Turun — Global Growth Lemah','Demand global melemah → risk-off → AUD turun, JPY menguat.'],
-};
-
-const SECTIONS=[
-  {label:'Crypto',icon:'◈',cols:3,assets:[{id:'BTC'},{id:'ETH'},{id:'ALT',sub:'Altcoins'}]},
-  {label:'Commodities',icon:'⬢',cols:4,assets:[{id:'GOLD',sub:'XAU/USD'},{id:'SILVER',sub:'XAG/USD'},{id:'OIL',sub:'WTI Crude'},{id:'COPPER',sub:'HG Futures'}]},
-  {label:'FX Major Pairs',icon:'⇄',cols:4,assets:['EURUSD','USDJPY','GBPUSD','AUDUSD','USDCAD','USDCHF','NZDJPY','USDJPY'].filter((v,i,a)=>a.indexOf(v)===i).concat(['EURJPY','EURAUD','AUDJPY','CADJPY','EURCAD','AUDCAD','GBPCAD','EURGBP','NZDJPY','AUDCHF','AUDNZD','CHFJPY','EURCHF','EURNZD','GBPAUD']).filter((v,i,a)=>a.indexOf(v)===i).map(id=>({id}))},
-  {label:'Equity Index',icon:'▦',cols:2,assets:[{id:'SPY',sub:'S&P 500 ETF'},{id:'QQQ',sub:'Nasdaq 100 ETF'}]},
-];
-SECTIONS[2].assets=[...new Map(SECTIONS[2].assets.map(a=>[a.id,a])).values()];
-
-const ST={group:'fxsent',ind:'DXY',dir:1};
-function getScore(id){const v=(C[ST.ind]||{})[id];return v===undefined?null:v*ST.dir;}
-function pct(s){if(s===null)return null;return{2:84,1:67,0:50,'-1':67,'-2':84}[String(s)];}
-
-const FLAGS={US:'🇺🇸',EU:'🇪🇺',UK:'🇬🇧',JP:'🇯🇵',AU:'🇦🇺',CA:'🇨🇦',CH:'🇨🇭',CN:'🇨🇳'};
-const COUNTRY_PAIR={US:'EUR/USD · USD/JPY',EU:'EUR/USD',UK:'GBP/USD',JP:'USD/JPY',AU:'AUD/USD',CA:'USD/CAD',CH:'USD/CHF',CN:'AUD/USD'};
-const CATS={rate:'INT.RATE',infl:'INFLATION',gdp:'GDP',labor:'LABOUR',biz:'BIZ.CONF',energy:'ENERGY',holiday:'HOLIDAY',earnings:'EARNINGS'};
-const CAT_CP={rate:'cp-rate',infl:'cp-infl',gdp:'cp-gdp',labor:'cp-labor',biz:'cp-biz',energy:'cp-energy',holiday:'cp-holiday',earnings:'cp-earnings'};
-
-const CALENDAR=[
-  {day:1,country:'US',name:'ISM Manufacturing PMI',desc:'Survei pabrik AS — leading indicator GDP. Above 50 = ekspansi.',time:'14:00',impact:'high',cat:'biz',signal:'Beat → USD & equities positif. Below 50 = kontraksi, risk-off.'},
-  {day:1,country:'CN',name:'Caixin Manufacturing PMI',desc:'Aktivitas pabrik China — proxy demand komoditas global.',time:'01:45',impact:'high',cat:'biz',signal:'Beat → copper & AUD naik. Miss → keduanya anjlok.'},
-  {day:1,country:'EU',name:'ECB Bank Lending Survey',desc:'Kondisi kredit perbankan Eropa — proxy growth momentum.',time:'09:00',impact:'med',cat:'biz',signal:'Tight lending = risk-off EUR, growth melambat.'},
-  {day:1,country:'UK',name:'UK Manufacturing PMI',desc:'Kondisi industri Inggris.',time:'09:30',impact:'med',cat:'biz',signal:'Beat → GBP naik moderat.'},
-  {day:2,country:'AU',name:'RBA Rate Decision',desc:'Reserve Bank Australia putuskan suku bunga. Langsung gerakkan AUD.',time:'03:30',impact:'high',cat:'rate',signal:'Hike / hawkish → AUD naik tajam. Cut / dovish → AUD crash.'},
-  {day:2,country:'US',name:'JOLTS Job Openings',desc:'Jumlah lowongan terbuka — leading indicator NFP.',time:'14:00',impact:'high',cat:'labor',signal:'Beat → USD naik, gold turun (Fed hawkish). Miss → sebaliknya.'},
-  {day:2,country:'EU',name:'ZEW Economic Expectations',desc:'Survei sentimen investor Jerman — paling penting di Eropa.',time:'10:00',impact:'high',cat:'biz',signal:'Beat → EUR naik, EURUSD naik. Miss → EUR turun.'},
-  {day:2,country:'US',name:'CB Consumer Confidence',desc:'Kepercayaan konsumen AS — 70% GDP adalah consumer spending.',time:'14:00',impact:'high',cat:'biz',signal:'Beat → spending naik → USD & equities naik.'},
-  {day:3,country:'US',name:'Core CPI MoM',desc:'Inflasi inti AS bulan ke bulan — paling diawasi Fed dan market.',time:'12:30',impact:'high',cat:'infl',signal:'Beat → Fed hawkish → USD naik, gold mixed, BTC turun. Miss → pivot hope naik.'},
-  {day:3,country:'US',name:'ADP Nonfarm Employment',desc:'Survey gaji swasta AS — preview mini sebelum NFP Jumat.',time:'12:15',impact:'high',cat:'labor',signal:'Beat → market prediksi NFP bagus → USD naik sementara.'},
-  {day:3,country:'US',name:'FOMC Meeting Minutes',desc:'Detail diskusi rapat Fed — ungkap hawkish/dovish tone.',time:'18:00',impact:'high',cat:'rate',signal:'Hawkish → USD naik, gold & crypto turun. Dovish → sebaliknya.'},
-  {day:3,country:'US',name:'EIA Crude Oil Inventories',desc:'Stok minyak mentah AS — event terpenting trader oil.',time:'14:30',impact:'high',cat:'energy',signal:'Build (stok naik) → oil turun. Draw (stok turun) → oil naik.'},
-  {day:3,country:'CN',name:'Caixin Services PMI',desc:'Aktivitas sektor jasa China.',time:'01:45',impact:'med',cat:'biz',signal:'Beat → risk-on global, AUD naik.'},
-  {day:4,country:'EU',name:'ECB Rate Decision',desc:'Bank Sentral Eropa putuskan suku bunga.',time:'13:15',impact:'high',cat:'rate',signal:'Hike / hawkish → EUR naik. Cut / dovish → EUR crash, EURUSD bisa turun 100+ pips.'},
-  {day:4,country:'US',name:'Initial Jobless Claims',desc:'Klaim pengangguran mingguan — snapshot real-time labor market.',time:'12:30',impact:'high',cat:'labor',signal:'Claims naik (banyak PHK) → ekonomi lemah → gold naik, USD turun.'},
-  {day:4,country:'UK',name:'BOE Rate Decision',desc:'Bank Sentral Inggris putuskan suku bunga.',time:'12:00',impact:'high',cat:'rate',signal:'Hike → GBP naik kuat. Cut → GBP sell-off.'},
-  {day:4,country:'CH',name:'SNB Rate Decision',desc:'Swiss National Bank — CHF sangat volatile.',time:'08:30',impact:'high',cat:'rate',signal:'Hike / hawkish → CHF menguat, USDCHF turun. Cut → CHF sell-off.'},
-  {day:4,country:'US',name:'PPI Final Demand MoM',desc:'Inflasi di level produsen — leading indicator CPI.',time:'12:30',impact:'med',cat:'infl',signal:'Beat → inflasi akan datang → hawkish expectations naik.'},
-  {day:5,country:'US',name:'Nonfarm Payrolls (NFP)',desc:'★ EVENT TERBESAR: Jumlah pekerjaan baru non-pertanian AS. Gerakkan semua aset sekaligus.',time:'12:30',impact:'high',cat:'labor',signal:'Beat → USD naik kuat, USDJPY naik, gold turun, EURUSD turun. Miss → semua terbalik. SANGAT VOLATILE.',nfp:true},
-  {day:5,country:'US',name:'Unemployment Rate',desc:'Tingkat pengangguran AS — dirilis bersamaan NFP.',time:'12:30',impact:'high',cat:'labor',signal:'Rate turun → Fed hawkish → USD naik. Rate naik → sebaliknya.'},
-  {day:5,country:'US',name:'Average Hourly Earnings MoM',desc:'Pertumbuhan upah — leading indicator inflasi konsumen.',time:'12:30',impact:'high',cat:'infl',signal:'Beat → wage inflation → Fed hawkish lebih lama → USD naik, gold turun.'},
-  {day:5,country:'CA',name:'Canada Employment Change',desc:'Jumlah pekerjaan baru di Canada.',time:'12:30',impact:'high',cat:'labor',signal:'Beat → CAD naik, USDCAD turun. Miss → CAD dijual.'},
-  {day:5,country:'US',name:'UoM Consumer Sentiment',desc:'Kepercayaan konsumen versi University of Michigan.',time:'14:00',impact:'med',cat:'biz',signal:'Beat → spending kuat → USD & equities positif.'},
-  {day:'monthly',country:'US',name:'FOMC Rate Decision',desc:'★ PALING KRITIS: Fed putuskan suku bunga. 8x per tahun. Bisa gerakkan semua aset 1-3%.',time:'18:00',impact:'high',cat:'rate',signal:'Hike surprise → USD spike, crypto & gold crash. Cut surprise → massive risk-on rally. Dot plot & press conference sama pentingnya.'},
-  {day:'monthly',country:'US',name:'Core PCE Price Index MoM',desc:'★ Inflasi favorit Fed: Personal Consumption Expenditures (inti).',time:'12:30',impact:'high',cat:'infl',signal:'Beat → Fed tidak bisa pivot → hawkish longer → USD naik, BTC & gold turun.'},
-  {day:'monthly',country:'US',name:'ISM Services PMI',desc:'70% GDP AS adalah sektor jasa — ini paling representatif.',time:'14:00',impact:'high',cat:'biz',signal:'Above 52 + inflasi subindex tinggi = very hawkish → USD naik kuat.'},
-  {day:'monthly',country:'US',name:'Retail Sales MoM',desc:'Penjualan ritel AS — 40% GDP adalah consumer spending.',time:'12:30',impact:'high',cat:'gdp',signal:'Beat → GDP growth kuat → USD naik, equities naik.'},
-  {day:'monthly',country:'US',name:'GDP Advance Estimate QoQ',desc:'Estimasi awal GDP kuartalan — bisa revisi besar.',time:'12:30',impact:'high',cat:'gdp',signal:'Beat → ekonomi kuat → USD naik, risk-on. Miss → resesi fear → gold & JPY naik.'},
-  {day:'monthly',country:'EU',name:'Eurozone CPI Flash YoY',desc:'Estimasi cepat inflasi Eropa — ECB sangat memperhatikan ini.',time:'09:00',impact:'high',cat:'infl',signal:'Beat → ECB hawkish → EUR naik. Miss → EUR turun.'},
-  {day:'monthly',country:'UK',name:'UK CPI YoY',desc:'Tingkat inflasi Inggris — BOE decision driver.',time:'07:00',impact:'high',cat:'infl',signal:'Beat → BOE harus naikkan rate → GBP naik. Miss → GBP turun.'},
-  {day:'monthly',country:'JP',name:'BOJ Rate Decision',desc:'Bank Sentral Jepang — sedang berubah dari ultra-dovish. Setiap kejutan sangat volatile.',time:'03:00',impact:'high',cat:'rate',signal:'Hawkish surprise (hike/YCC tweak) → JPY menguat TAJAM, USDJPY bisa turun 200-400 pips.'},
-  {day:'monthly',country:'AU',name:'Australia CPI QoQ',desc:'Inflasi Australia — RBA decision driver.',time:'01:30',impact:'high',cat:'infl',signal:'Beat → RBA hawkish → AUD naik. Miss → AUD turun.'},
-  {day:'monthly',country:'CA',name:'BOC Rate Decision',desc:'Bank Sentral Canada.',time:'14:00',impact:'high',cat:'rate',signal:'Hike → CAD naik, USDCAD turun. Cut → CAD sell-off.'},
-  {day:'monthly',country:'CN',name:'China NBS Manufacturing PMI',desc:'PMI resmi China — indikator ekonomi China terluas.',time:'01:30',impact:'high',cat:'biz',signal:'Above 50 = ekspansi → AUD & copper naik. Below 50 = kontraksi.'},
-  {day:'monthly',country:'CN',name:'China Industrial Production YoY',desc:'Output industri China — proxy demand komoditas.',time:'02:00',impact:'high',cat:'gdp',signal:'Beat → copper, AUD naik. Miss → commodity pressure.'},
-  {day:'monthly',country:'US',name:'EIA Natural Gas Storage',desc:'Stok gas alam AS — volatile untuk natural gas & energy stocks.',time:'14:30',impact:'med',cat:'energy',signal:'Draw (stok turun) → gas naik. Build → gas turun.'},
-  {day:'monthly',country:'US',name:'Earnings Season (S&P 500)',desc:'Laporan laba Q1 Apr, Q2 Jul, Q3 Okt, Q4 Jan. Guidance > actual numbers.',time:'varied',impact:'high',cat:'earnings',signal:'Beat → saham naik, bisa drag index. Miss → sell-off. Forward guidance lebih penting.'},
-  {day:'special',country:'US',name:'Fed Chair Speech (Powell)',desc:'★ SANGAT VOLATILE: Pernyataan Fed Chair bisa gerakkan pasar lebih besar dari data apapun.',time:'varies',impact:'high',cat:'rate',signal:'Hawkish tone → USD spike, semua risk assets turun. Dovish → risk-on rally besar.'},
-  {day:'special',country:'US',name:'US Debt Ceiling / Gov Shutdown',desc:'Negosiasi batas utang AS — tail risk jika tidak terselesaikan.',time:'varies',impact:'high',cat:'gdp',signal:'Risk of default → USD bisa turun paradoxically, gold & JPY naik, equities sell-off.'},
-  {day:'special',country:'EU',name:'ECB President Speech',desc:'Pernyataan Presiden ECB bisa ubah EUR outlook dalam satu kalimat.',time:'varies',impact:'med',cat:'rate',signal:'Hawkish → EUR naik. Dovish → EUR turun.'},
-  {day:'special',country:'US',name:'FOMC Press Conference',desc:'Konferensi pers pasca-FOMC — seringkali lebih volatile dari keputusan rate itu sendiri.',time:'18:30',impact:'high',cat:'rate',signal:'Tone hawkish atau dovish dari jawaban Q&A bisa gerakkan pasar 0.5-1%.'},
-];
-
 const EV_FOMC = [
   {date:'2026-01-28',time:'19:00',name:'FOMC Rate Decision',flag:'🇺🇸'},
   {date:'2026-03-18',time:'18:00',name:'FOMC Rate Decision',flag:'🇺🇸',sep:true},
@@ -599,63 +495,21 @@ function nextOptionsExpiry(fromUTCMidnight){
 }
 
 
-const LABEL={2:'LONG ↑↑',1:'LONG ↑',0:'NETRAL','-1':'SHORT ↓','-2':'SHORT ↓↓'};
-const btn=(k,v,t,on)=>`<button data-${k}="${esc(v)}" aria-pressed="${on}">${esc(t)}</button>`;
-const bind=(k,f)=>$(`[data-${k}]`).forEach(b=>b.onclick=()=>f(b.dataset[k]));
-function board(){
- const g=IND_GROUPS.find(x=>x.id===ST.group)||IND_GROUPS[0],up=ST.dir===1;
- id('groups').innerHTML=IND_GROUPS.map(x=>btn('g',x.id,x.label,x===g)).join('');
- id('inds').innerHTML=g.inds.map(x=>btn('i',x.id,x.id,x.id===ST.ind)).join('');
- id('dirs').innerHTML=btn('d',1,`▲ ${ST.ind} naik`,up)+btn('d',-1,`▼ ${ST.ind} turun`,!up);
- const d=g.inds.find(x=>x.id===ST.ind);
- const [,title,text]=INSIGHTS[ST.ind+(up?'+1':'-1')]||[0,ST.ind+(up?' naik':' turun'),up?(d?d.desc:''):'Efek kebalikan dari saat indikator naik.'];
- const all=SECTIONS.flatMap(x=>x.assets).map(a=>({id:a.id,s:getScore(a.id)}));
- const names=v=>all.filter(a=>a.s===v).map(a=>a.id).join(', ')||'-';
- id('insight').innerHTML=`<h2>${esc(title)}</h2><p>${esc(text)}</p><p><b class="up">Paling bullish:</b> ${names(2)}<br><b class="down">Paling bearish:</b> ${names(-2)}</p>`;
- id('board').innerHTML=SECTIONS.map(sec=>`<h3>${sec.label}</h3><div class="assets">`+sec.assets.map(a=>{
-  const s=getScore(a.id);if(s===null)return'';
-  const cls=s>0?'up':s<0?'down':'',lit=[1,3,5][Math.abs(s)],why=s?getReason(a.id,ST.ind,s,ST.dir):'';
-  return `<div class="asset ${Math.abs(s)===2?'strong ':''}${cls}"><div><b>${a.id}</b><span>${LABEL[s]}</span></div><small>${a.sub||''}</small>
-  <div class="meter">${[1,2,3,4,5].map(i=>`<i class="${i<=lit?'on':''}" style="height:${i*3+4}px"></i>`).join('')}<em>${pct(s)}%</em></div>${why?`<p>${esc(why)}</p>`:''}</div>`}).join('')+'</div>').join('');
- bind('g',v=>{ST.group=v;ST.ind=IND_GROUPS.find(x=>x.id===v).inds[0].id;ST.dir=1;board()});
- bind('i',v=>{ST.ind=v;ST.dir=1;board()});
- bind('d',v=>{ST.dir=+v;board()});
-}
-let imp='all',ck='all';
-function week(){
- const today=new Date().getUTCDay(),days={1:'Senin',2:'Selasa',3:'Rabu',4:'Kamis',5:'Jumat',monthly:'Bulanan',special:'Khusus'};
- id('imp').innerHTML=[['all','Semua'],['high','Dampak tinggi'],['today','Hari ini']].map(([k,l])=>btn('f',k,l,k===imp)).join('');
- id('cats').innerHTML=[['all','Semua kategori'],...Object.entries(CATS).filter(([k])=>k!=='holiday')].map(([k,l])=>btn('k',k,l,k===ck)).join('');
- const rows=Object.entries(days).map(([d,label])=>{
-  const l=CALENDAR.filter(e=>String(e.day)===d&&(imp!=='high'||e.impact==='high')&&(imp!=='today'||e.day===today)&&(ck==='all'||e.cat===ck));
-  return l.length?`<tr><th colspan="4">${label}${+d===today?' (hari ini)':''}</th></tr>`+l.map(e=>`<tr><td>${e.time}<br>${FLAGS[e.country]||''} ${e.country}<br><small>${COUNTRY_PAIR[e.country]||''}</small></td><td><b>${esc(e.name)}</b><br><small>${esc(e.desc)}</small></td><td class="${e.impact==='high'?'down':''}">${e.impact==='high'?'Tinggi':'Sedang'}<br><small>${CATS[e.cat]}</small></td><td>${esc(e.signal)}</td></tr>`).join(''):'';
- }).join('');
- id('week').innerHTML=rows?`<table class="wk"><tr><th>UTC</th><th>Event</th><th>Dampak</th><th>Sinyal jika di atas perkiraan</th></tr>${rows}</table>`:'<p>Tidak ada event untuk filter ini.</p>';
- bind('f',v=>{imp=v;week()});bind('k',v=>{ck=v;week()});
-}
 function calendar(){
  const now=new Date(),t0=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
- const all=ALL_SCHEDULED.map(e=>({...e,d:new Date(`${e.date}T${e.time}:00Z`)}));
+ const all=ALL_SCHEDULED.map(x=>({...x,d:new Date(`${x.date}T${x.time}:00Z`)}));
  all.push({name:'Initial Jobless Claims',flag:'🇺🇸',d:nextJoblessClaims(new Date(t0))},{name:'Options Expiry (bulanan)',flag:'📈',d:nextOptionsExpiry(new Date(t0))});
- const up=all.filter(e=>e.d>=t0).sort((a,b)=>a.d-b.d);
- const days=e=>{const n=remDaysBetween(now,e.d);return n?n+' hari lagi':'hari ini'};
- const date=e=>e.d.toLocaleDateString('id-ID',{timeZone:'UTC',dateStyle:'medium'});
- const item=(e,h)=>`<div><small>${h||date(e)}</small><br><b>${e.flag} ${esc(e.name)}</b><br><span class="up">${days(e)}</span>${h?` <small>${date(e)}</small>`:''}</div>`;
- const fomc=up.find(e=>e.name==='FOMC Rate Decision'),find=n=>up.find(e=>e.name.startsWith(n));
- id('rem').innerHTML=[[up[0],'Event terdekat'],[fomc,'FOMC berikutnya'],[find('Initial'),'Jobless claims'],[find('Options'),'Options expiry']].filter(x=>x[0]).map(x=>item(...x)).join('');
- id('cal').innerHTML=up.slice(0,12).map(e=>`<div class="box">${item(e)}</div>`).join('');
- id('agenda').innerHTML=up.slice(0,5).map(e=>`<div class="box">${item(e)}</div>`).join('');
+ const up=all.filter(x=>x.d>=t0).sort((a,b)=>a.d-b.d).slice(0,6);
+ const html=up.map(x=>`<div class="box"><small>${x.d.toLocaleDateString('id-ID',{timeZone:'UTC',dateStyle:'medium'})}</small><br><b>${x.flag} ${esc(x.name)}</b></div>`).join('');
+ id('cal').innerHTML=html;id('agenda').innerHTML=html;
 }
-let sub='sig';
-function subtab(v){sub=v;$('[data-sub]').forEach(p=>p.hidden=p.dataset.sub!==v);$('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===v))}
-bind('m',subtab);subtab(sub);
 function show(){
  const v=['brief','market','macro'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
  $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(done[v])return;done[v]=1;
- if(v==='market'){binance();cex();dex();setInterval(()=>{if(!id('heat').closest('[data-page]').hidden){binance();cex();dex()}},60000)}
- if(v==='macro'){board();week()}
+ if(v==='market'){cex();dex();setInterval(()=>{if(!id('heat').closest('[data-page]').hidden){cex();dex()}},60000)}
+ 
 }
 function filter(){
  const k=id('q').value.toLowerCase();
@@ -731,7 +585,7 @@ def main():
     (out / "sw.js").write_text(SW)
     for n in (192, 512):
         (out / f"icon-{n}.png").write_bytes(png(n))
-    (out / "manifest.json").write_text(json.dumps({"name": "Arus", "short_name": "Arus", "start_url": "./", "display": "standalone",
+    (out / "manifest.json").write_text(json.dumps({"name": "Hola Bitches", "short_name": "Hola", "start_url": "./", "display": "standalone",
         "background_color": "#090d13", "theme_color": "#090d13",
         "icons": [{"src": f"icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in (192, 512)]}))
     print("situs ditulis")
