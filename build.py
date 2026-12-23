@@ -1,3 +1,4 @@
+import urllib.request
 import calendar, html, json, re, struct, sys, time, zlib
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -194,6 +195,43 @@ def verdict(data):
             f'<div class="box"><h2>Yang perlu diperhatikan</h2><ul>{watch}</ul></div><small>Disusun otomatis dengan aturan sederhana dari harga dan kata kunci berita. Bukan saran investasi.</small>')
     return short, full
 
+BOARD = "https://otosakaayuu.github.io/Macro-Correlation/"
+RAW = "https://raw.githubusercontent.com/otosakaayuu/Macro-Correlation/main/"
+
+def radar():
+    """Arah aset dari data FRED x tabel korelasi MacroBoard (rumus sama dengan live.js)."""
+    try:
+        def get(path):
+            with urllib.request.urlopen(RAW + path, timeout=20) as r:
+                return r.read().decode("utf-8")
+        ind = json.loads(get("data/macro.json"))["indicators"]
+        block = get("index.html").split("const C={", 1)[1].split("\n};", 1)[0]
+        table = {k: {a: int(v) for a, v in re.findall(r"(\w+):(-?\d+)", body)}
+                 for k, body in re.findall(r"'([\w.]+)':\{([^}]*)\}", block)}
+        rows = []
+        for asset, name in (("BTC", "Bitcoin"), ("ETH", "Ethereum"), ("GOLD", "Emas"), ("OIL", "Minyak"), ("SPY", "S&amp;P 500"), ("QQQ", "Nasdaq 100")):
+            total = top = 0
+            pro, con = [], []
+            for k, w in table.items():
+                d = ind.get(k, {}).get("dir")
+                v = w.get(asset, 0) * (d or 0)
+                if not v:
+                    continue
+                total += v
+                top += abs(v)
+                (pro if v > 0 else con).append(k + (" ↑" if d > 0 else " ↓"))
+            r = total / top if top else 0
+            side = 0 if len(pro) + len(con) < 3 else 1 if r >= .3 else -1 if r <= -.3 else 0
+            cls, label = {1: ("up", "Condong naik"), -1: ("down", "Condong turun"), 0: ("", "Tunggu")}[side]
+            rows.append(f'<tr><td><b>{name}</b></td><td class="{cls}">{label}</td><td>{r:+.2f}</td>'
+                        f'<td><small>Dukung: {E(", ".join(pro[:4]) or "-")}<br>Lawan: {E(", ".join(con[:4]) or "-")}</small></td></tr>')
+        last = max(m["date"] for m in ind.values())
+        return ('<div class="box scroll"><h2>Peluang dari data makro</h2><table><tr><th>Aset</th><th>Arah</th><th>Skor</th><th>Alasan</th></tr>'
+                + "".join(rows) + f'</table><small>Data FRED terbaru: {E(last)}. Skor -1 sampai +1 dari korelasi historis, bukan saran investasi.</small></div>')
+    except Exception as e:
+        print("radar gagal:", e)
+        return f'<div class="box"><p>Data makro gagal dimuat. <a href="{BOARD}">Buka MacroBoard</a>.</p></div>'
+
 def render(data, failed):
     load_market()
     for v in data.values():
@@ -216,7 +254,7 @@ def render(data, failed):
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:15]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Gagal diambil: {', '.join(failed)}" if failed else ""),
-        "TREND": trend, "SHORT": short, "FULL": full, "MARKET": market_html(), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "TREND": trend, "SHORT": short, "RADAR": radar(), "BOARD": BOARD, "FULL": full, "MARKET": market_html(), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} artikel dari {len({i[1] for i in lead})} media", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
         "ODDS": f"<section class='box'><h2>Peluang di Polymarket</h2><ul>{o}</ul><em>Harga pasar saat diperbarui, bukan kepastian.</em></section>" if o else ""}
@@ -266,9 +304,9 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 .lead h2{font-size:2rem;color:var(--a)}
 </style>
 <div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Gelap / terang</button></div></div>
-<nav><div class="w row"><button data-v="today">Hari ini</button><button data-v="brief">Briefing lengkap</button><button data-v="market">Pasar</button><button data-v="macro">Kesimpulan</button></div></nav>
+<nav><div class="w row"><button data-v="today">Hari ini</button><button data-v="brief">Briefing lengkap</button><button data-v="market">Pasar</button><button data-v="macro">Kesimpulan</button><button data-v="board">MacroBoard</button></div></nav>
 <main class="w">
-<div data-page="today">@@SHORT@@<div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
+<div data-page="today">@@SHORT@@@@RADAR@@<div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
 <div class="hero">@@COVER@@<div><em>Fokus hari ini</em><h1>@@LEADH@@</h1></div></div><div class="top4">@@TOP@@</div>
 <div class="cols"><div>
 <div class="box lead"><h2>Sekilas berita utama</h2><p>@@LEADP@@</p>@@LEADS@@<p><b>Liputan:</b> @@COUNT@@</p><ul>@@OLDER@@</ul></div>
@@ -277,6 +315,7 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 <aside>@@ODDS@@<section class="box"><h2>Agenda terdekat</h2><div id="agenda"></div></section></aside></div></div>
 <div data-page="brief" class="run"><div class="row"><button data-c="">Semua</button>@@CHIPS@@</div><p><small>Nada dan catatan dibuat otomatis dari kata kunci. Bisa keliru, dan bukan saran investasi.</small></p><div class="nums">@@PULSE@@</div><p><input id="q" type="search" placeholder="Cari judul" aria-label="Cari judul"></p>@@RUN@@</div>
 <div data-page="market">@@MARKET@@<h2>Kripto langsung</h2><div class="grid"><div class="box"><h3>Harga antar CEX</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid</h3><div id="hl"></div></div><div class="box wide"><h3>DEX teramai</h3><div id="dex"></div></div></div></div>
+<div data-page="board"><p><a href="@@BOARD@@" target="_blank" rel="noopener">Buka layar penuh</a></p><iframe id="board" data-src="@@BOARD@@" title="MacroBoard" style="width:100%;height:80vh;border:0;border-radius:14px"></iframe></div>
 <div data-page="macro">@@FULL@@<h2>Agenda berikutnya</h2><div id="cal" class="grid"></div></div>
 </main>
 <script>
@@ -504,10 +543,11 @@ function calendar(){
  id('cal').innerHTML=html;id('agenda').innerHTML=html;
 }
 function show(){
- const v=['brief','market','macro'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
+ const v=['brief','market','macro','board'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
  $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(done[v])return;done[v]=1;
+ if(v==='board')id('board').src=id('board').dataset.src;
  if(v==='market'){cex();dex();setInterval(()=>{if(!id('heat').closest('[data-page]').hidden){cex();dex()}},60000)}
  
 }
