@@ -37,6 +37,7 @@ CATS = {
  "Politik": {"NPR": "https://feeds.npr.org/1014/rss.xml"},
  "Economy & Markets": {"BBC Business": "https://feeds.bbci.co.uk/news/business/rss.xml", "CNBC": "https://www.cnbc.com/id/100003114/device/rss/rss.html"},
  "Crypto": {"CoinDesk": "https://www.coindesk.com/arc/outboundfeeds/rss/", "Decrypt": "https://decrypt.co/feed"},
+ "FRED": {"FRED News": "https://fred.stlouisfed.org/news/rss"},
  "Tech & AI": {"OpenAI": "https://openai.com/news/rss.xml", "Google DeepMind": "https://deepmind.google/blog/rss.xml", "Hugging Face": "https://huggingface.co/blog/feed.xml",
    "TechCrunch": "https://techcrunch.com/category/artificial-intelligence/feed/", "Ars Technica": "https://arstechnica.com/ai/feed/", "The Verge": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"},
 }
@@ -101,7 +102,7 @@ def story(i):
     tone, th = analyze(i)
     tag = f'<em class="tag">{E(th[0])}</em>' if th else ""
     note = f'<small>Watch: {E(th[2])}. {E(th[3])}</small>' if th else ""
-    return (f'<article><details><summary><time>{datetime.fromtimestamp(i[0], WIB):%H:%M}</time><i class="dot {tone}"></i>'
+    return (f'<article><details><summary><time>{datetime.fromtimestamp(i[0], WIB).strftime("%H:%M" if time.time() - i[0] < 86400 else "%d %b")}</time><i class="dot {tone}"></i>'
             f'<span>{E(i[2])}</span>{tag}<em>{E(i[1])}</em></summary><div class="more"><p>{E(i[4])}</p>{note} {a(i)}</div></details></article>')
 
 def pulse(data):
