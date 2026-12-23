@@ -1,4 +1,3 @@
-import urllib.request
 import calendar, html, json, re, struct, sys, time, zlib
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -100,8 +99,10 @@ def analyze(i):
 
 def story(i):
     tone, th = analyze(i)
-    note = f'<div class="an"><b>{th[0]}</b> · Pantau: {th[2]}<br>{th[3]}</div>' if th else ""
-    return (f'<article data-tone="{tone}"><div><h3>{a(i)}</h3><p>{E(i[4])}</p>{src(i)} <span class="tone {tone}">Nada {tone}</span></div>{note}</article>')
+    tag = f'<em class="tag">{E(th[0])}</em>' if th else ""
+    note = f'<small>Pantau: {E(th[2])}. {E(th[3])}</small>' if th else ""
+    return (f'<article><details><summary><time>{datetime.fromtimestamp(i[0], WIB):%H:%M}</time><i class="dot {tone}"></i>'
+            f'<span>{E(i[2])}</span>{tag}<em>{E(i[1])}</em></summary><div class="more"><p>{E(i[4])}</p>{note} {a(i)}</div></details></article>')
 
 def pulse(data):
     rows = []
@@ -147,25 +148,15 @@ def chart(name, big=False):
             f'<stop offset="0" stop-color="{c}" stop-opacity=".45"/><stop offset="1" stop-color="{c}" stop-opacity="0"/></linearGradient></defs>'
             f'<polygon style="fill:url(#{gid});stroke:none" points="0,100 {pts} 300,100"/><polyline vector-effect="non-scaling-stroke" points="{pts}"/></svg></div>')
 
-def tape():
-    return "".join(f'<span><b>{E(n)}</b> {v[0]:,.2f} <i class="{"down" if v[1] < 0 else "up"}">{v[1]:+.2f}%</i></span>' for n, v in MARKET.items())
-
 def market_html():
     if not MARKET:
         return "<p>Data pasar belum berhasil diambil. Cek log Actions.</p>"
-    cls = lambda x: "down" if x < 0 else "up"
-    def row(n):
-        last, day, month, p = MARKET[n]
-        q = (p[-1] / p[0] - 1) * 100
-        lo, hi = min(p), max(p)
-        pts = " ".join(f"{i/max(len(p)-1,1)*100:.1f},{22-(v-lo)/((hi-lo) or 1)*20:.1f}" for i, v in enumerate(p))
-        heat = lambda x: f'<td class="{cls(x)}" style="background:rgba({"255,77,94" if x < 0 else "0,200,120"},{min(abs(x)/25,.35):.2f})">{x:+.2f}%</td>'
-        return (f'<tr><td><b>{E(n)}</b></td><td>{last:,.2f}</td>{heat(day)}{heat(month)}{heat(q)}'
-                f'<td class="{cls(q)}"><svg class="spk" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline vector-effect="non-scaling-stroke" points="{pts}"/></svg></td>'
-                f'<td><small>{lo:,.2f} - {hi:,.2f}</small></td></tr>')
-    head = "<tr><th>Instrumen</th><th>Terakhir</th><th>1H</th><th>1B</th><th>3B</th><th>Tren 3B</th><th>Rentang 3B</th></tr>"
-    panels = "".join(f'<div class="box scroll"><h2>{g}</h2><table>{head}{"".join(row(n) for n, _ in l if n in MARKET)}</table></div>' for g, l in GROUPS.items())
-    return f'<div class="grid quotes">{panels}</div><small>1H = hari, 1B = bulan, 3B = 3 bulan. Sumber: Yahoo Finance, saat situs diperbarui.</small>'
+    big = "".join(chart(n, True) for n in ("S&P 500", "Nasdaq") if n in MARKET)
+    rank = sorted((v[2], n) for n, v in MARKET.items() if n not in ("VIX", "Yield US 10Y", "QQQ"))[::-1]
+    top = max((abs(x) for x, _ in rank), default=1) or 1
+    bars = "".join(f'<div class="bar"><span>{E(n)}</span><div><i class="{"neg" if x < 0 else "pos"}" style="width:{abs(x)/top*50:.1f}%"></i></div><b class="{"down" if x < 0 else "up"}">{x:+.1f}%</b></div>' for x, n in rank)
+    groups = "".join(f'<h2>{g}</h2><div class="charts">' + "".join(chart(n) for n, _ in l if n in MARKET) + "</div>" for g, l in GROUPS.items())
+    return f'<div class="charts two">{big}</div><div class="box"><h2>Siapa paling kuat sebulan ini</h2>{bars}</div>{groups}<small>Grafik 3 bulan dari Yahoo Finance, diambil saat situs diperbarui.</small>'
 
 def verdict(data):
     rows, score = [], 0
@@ -173,7 +164,7 @@ def verdict(data):
         nonlocal score
         score += point
         cls, label = ("up", "Mendukung") if point > 0 else ("down", "Menekan") if point < 0 else ("", "Netral")
-        rows.append(f'<tr><td><b>{name}</b></td><td>{text}</td><td class="{cls}">{label}</td><td class="{cls}">{point:+d}</td></tr>')
+        rows.append(f'<tr><td>{name}</td><td class="{cls}">{label}</td><td>{text}</td></tr>')
     for name, good_up, limit in (("S&P 500", 1, 1), ("Nasdaq", 1, 1), ("Bitcoin", 1, 5), ("Indeks dolar", -1, 1), ("Yield US 10Y", -1, 2), ("Minyak Brent", -1, 5)):
         if name in MARKET:
             m = MARKET[name][2]
@@ -188,7 +179,7 @@ def verdict(data):
     elif score <= -2:
         mood, line = "Risk-off", "Pasar cenderung bertahan dan menghindari risiko."
     else:
-        mood, line = "Netral", "Sinyal lintas aset berlawanan. Belum ada dasar untuk posisi searah yang agresif."
+        mood, line = "Campuran", "Sinyalnya saling bertabrakan, belum ada arah yang tegas."
     news = [i for c, v in data.items() if c != "Indonesia" for i in v[:15]]
     found = [analyze(i) for i in news]
     count = {}
@@ -199,49 +190,47 @@ def verdict(data):
     pos, neg = sum(t == "positif" for t, _ in found), sum(t == "negatif" for t, _ in found)
     watch = "".join(f"<li><b>{E(n)}</b> ({c} berita): {next(t[3] for t in THEMES if t[0] == n)}</li>" for n, c in hot)
     themes = ", ".join(n.lower() for n, _ in hot) or "belum jelas"
-    stats = "".join(f"<div><small>{k}</small><strong>{v}</strong></div>" for k, v in (
-        ("Posisi pasar", mood), ("Skor lintas aset", f"{score:+d} / {len(rows)}"), ("Sentimen judul", f"{pos} positif, {neg} negatif"), ("Tema dominan", E(themes))))
-    short = f'<div class="box lead"><h2>Pandangan pasar</h2><p>{line}</p><div class="nums">{stats}</div></div>'
-    full = (short + f'<div class="box scroll"><h2>Faktor penentu</h2><table><tr><th>Indikator</th><th>Perubahan / level</th><th>Dampak ke aset berisiko</th><th>Skor</th></tr>{"".join(rows)}</table></div>'
-            + radar() + f'<div class="box"><h2>Risiko yang dipantau</h2><ul>{watch}</ul></div><small>Disusun otomatis dari harga dan kata kunci berita. Bukan saran investasi.</small>')
+    short = (f'<div class="box lead"><small>Intinya sekarang</small><h2>{mood}</h2><p>{line} Berita luar paling banyak soal {E(themes)}, '
+             f'dengan {pos} judul bernada positif dan {neg} negatif.</p></div>')
+    full = (short + f'<div class="box scroll"><h2>Kenapa begitu</h2><table><tr><th>Indikator</th><th>Efek ke aset berisiko</th><th>Angka</th></tr>{"".join(rows)}</table></div>'
+            f'<div class="box"><h2>Yang perlu diperhatikan</h2><ul>{watch}</ul></div><small>Disusun otomatis dengan aturan sederhana dari harga dan kata kunci berita. Bukan saran investasi.</small>')
     return short, full
 
-BOARD = "https://otosakaayuu.github.io/Macro-Correlation/"
 RAW = "https://raw.githubusercontent.com/otosakaayuu/Macro-Correlation/main/"
 
-def radar():
-    """Arah aset dari data FRED x tabel korelasi MacroBoard (rumus sama dengan live.js)."""
+def board():
+    """Data sinyal MacroBoard, ditanam langsung ke halaman."""
     try:
         def get(path):
-            with urllib.request.urlopen(RAW + path, timeout=20) as r:
-                return r.read().decode("utf-8")
-        ind = json.loads(get("data/macro.json"))["indicators"]
-        block = get("index.html").split("const C={", 1)[1].split("\n};", 1)[0]
-        table = {k: {a: int(v) for a, v in re.findall(r"(\w+):(-?\d+)", body)}
-                 for k, body in re.findall(r"'([\w.]+)':\{([^}]*)\}", block)}
-        rows = []
-        for asset, name in (("BTC", "Bitcoin"), ("ETH", "Ethereum"), ("GOLD", "Emas"), ("OIL", "Minyak"), ("SPY", "S&amp;P 500"), ("QQQ", "Nasdaq 100")):
-            total = top = 0
-            pro, con = [], []
-            for k, w in table.items():
-                d = ind.get(k, {}).get("dir")
-                v = w.get(asset, 0) * (d or 0)
-                if not v:
-                    continue
-                total += v
-                top += abs(v)
-                (pro if v > 0 else con).append(k + (" ↑" if d > 0 else " ↓"))
-            r = total / top if top else 0
-            side = 0 if len(pro) + len(con) < 3 else 1 if r >= .3 else -1 if r <= -.3 else 0
-            cls, label = {1: ("up", "Condong naik"), -1: ("down", "Condong turun"), 0: ("", "Tunggu")}[side]
-            rows.append(f'<tr><td><b>{name}</b></td><td class="{cls}">{label}</td><td>{r:+.2f}</td>'
-                        f'<td><small>Dukung: {E(", ".join(pro[:4]) or "-")}<br>Lawan: {E(", ".join(con[:4]) or "-")}</small></td></tr>')
-        last = max(m["date"] for m in ind.values())
-        return ('<div class="box scroll"><h2>Peluang dari data makro</h2><table><tr><th>Aset</th><th>Arah</th><th>Skor</th><th>Alasan</th></tr>'
-                + "".join(rows) + f'</table><small>Data FRED terbaru: {E(last)}. Skor -1 sampai +1 dari korelasi historis, bukan saran investasi.</small></div>')
+            r = requests.get(RAW + path, timeout=30)
+            r.raise_for_status()
+            return r.text
+        src_ = get("index.html")
+        js = "".join(src_[src_.index(f"const {n}="):].split("\n" + end, 1)[0] + "\n" + end + "\n"
+                     for n, end in (("IND_GROUPS", "];"), ("C", "};"), ("SECTIONS", "];"), ("SHOCKS", "];")))
+        m = json.loads(get("data/macro.json"))["indicators"]
+        dirs = {k: v.get("dir", 0) for k, v in m.items()}
+        return js + f"const DIR={json.dumps(dirs)},ASOF={json.dumps(max(v['date'] for v in m.values()))};"
     except Exception as e:
-        print("radar gagal:", e)
-        return f'<div class="box"><p>Data makro gagal dimuat. <a href="{BOARD}">Buka MacroBoard</a>.</p></div>'
+        print("board gagal:", e)
+        return "const IND_GROUPS=[],C={},SECTIONS=[],SHOCKS=[],DIR={},ASOF='gagal dimuat';"
+
+def summary(data):
+    moves = sorted((v[1], n) for n, v in MARKET.items())
+    lst = lambda l: "".join(f'<tr><td>{E(n)}</td><td class="{"down" if d < 0 else "up"}">{d:+.2f}%</td></tr>' for d, n in l)
+    themes = {}
+    for c, v in data.items():
+        if c != "Indonesia":
+            for i in v[:15]:
+                th = analyze(i)[1]
+                if th:
+                    themes.setdefault(th[0], (th, []))[1].append(i)
+    cards = "".join(f'<div class="box"><h2>{E(n)} <small>{len(l)} berita</small></h2><p>{E(th[3])}</p><p><small>Pantau: {E(th[2])}</small></p><ul>'
+                    + "".join(f"<li>{a(i)}</li>" for i in l[:3]) + "</ul></div>"
+                    for n, (th, l) in sorted(themes.items(), key=lambda x: -len(x[1][1]))[:4])
+    return (f'<div class="grid"><div class="box"><h2>Naik terbesar hari ini</h2><table>{lst([m for m in moves[::-1] if m[0] > 0][:5])}</table></div>'
+            f'<div class="box"><h2>Turun terbesar hari ini</h2><table>{lst([m for m in moves if m[0] < 0][:5])}</table></div></div>'
+            f'<h2>Cerita yang menggerakkan pasar</h2><div class="grid">{cards}</div>')
 
 def render(data, failed):
     load_market()
@@ -265,14 +254,14 @@ def render(data, failed):
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:15]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Gagal diambil: {', '.join(failed)}" if failed else ""),
-        "TREND": trend, "TAPE": tape(), "SHORT": short, "RADAR": radar(), "BOARD": BOARD, "FULL": full, "MARKET": market_html(), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "TREND": trend, "SUM": summary(data), "BOARD": board(), "MARKET": market_html(), "PULSE": pulse(data), "IDX": json.dumps(indices() + [[n, MARKET[k][0], MARKET[k][1], MARKET[k][3]] for n, k in (("GOLD", "Emas"), ("OIL (Brent)", "Minyak Brent")) if k in MARKET]), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} artikel dari {len({i[1] for i in lead})} media", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
         "ODDS": f"<section class='box'><h2>Peluang di Polymarket</h2><ul>{o}</ul><em>Harga pasar saat diperbarui, bukan kepastian.</em></section>" if o else ""}
     return re.sub(r"@@(\w+)@@", lambda m: parts[m[1]], PAGE)
 
 PAGE = r"""<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Macro Terminal</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<title>Hola Bitches</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:light-dark(#f6f7f9,#090d13);--card:light-dark(#fff,#111823);--fg:light-dark(#141b26,#e8edf3);--dim:light-dark(#586476,#8d99ab);--a:light-dark(#00775f,#2ee6bd);--l:light-dark(#d7dde5,#222d3c)}
@@ -313,27 +302,26 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 .ch{background:var(--card);border:1px solid var(--l);border-radius:14px;padding:.9rem .9rem 0;overflow:hidden} .ch>small:first-child{display:block} .ch strong{display:block;font-size:1.5rem} .ch svg{display:block;height:6rem;margin:.5rem -.9rem 0;width:calc(100% + 1.8rem)} .ch.big svg{height:15rem} .ch.big strong{font-size:2.4rem}
 .bar{display:grid;grid-template-columns:8rem 1fr 4.5rem;gap:.6rem;align-items:center;margin:.25rem 0;font-size:13px} .bar div{position:relative;height:.9rem} .bar i{position:absolute;top:0;bottom:0;border-radius:3px} .bar .pos{left:50%;background:#2fbf71} .bar .neg{right:50%;background:#f0616d}
 .lead h2{font-size:2rem;color:var(--a)}
-:root,:root.light{color-scheme:dark;--bg:#000;--card:#0b0e13;--fg:#e6e8eb;--dim:#8b93a1;--a:#ffa028;--l:#232a35}
-body{font-size:14px;border-top:2px solid var(--a)} h1,h2,h3{font-family:'IBM Plex Sans',sans-serif} h1{font-size:1.4rem} .head h1{color:var(--a);letter-spacing:.04em}
-.box h2,.run h2{font-size:.95rem;color:var(--a);border-bottom:1px solid var(--l);padding-bottom:.4rem} .box,.ch,.nums>div,.an{border-radius:2px} .box{padding:.8rem;margin-bottom:.8rem} .lead{border-left:1px solid var(--l);border-top:2px solid var(--a)}
-button{border-radius:2px} #theme{display:none} table,.nums strong,.tape{font-family:ui-monospace,'IBM Plex Mono',Consolas,monospace;font-variant-numeric:tabular-nums} td,th{white-space:nowrap} td:last-child{white-space:normal} th{color:var(--dim);font-weight:400} tr:hover td{background-color:#151b24}
-.tape{display:flex;gap:1.5rem;overflow-x:auto;white-space:nowrap;padding:.35rem 2.5vw;background:#0b0e13;border-block:1px solid var(--l);font-size:12px;margin-top:.6rem} .tape i{font-style:normal}
-.quotes{grid-template-columns:repeat(auto-fit,minmax(min(38rem,100%),1fr))} svg.spk{width:90px;height:24px;stroke-width:1.5}
+.run summary{display:flex;gap:.7rem;align-items:center;color:var(--fg);font-size:14px;list-style:none} .run summary span{flex:1} .run summary time,.run summary em{font-size:12px;color:var(--dim);white-space:nowrap}
+.run article{display:block;padding:.45rem 0} .dot{width:7px;height:7px;border-radius:50%;background:var(--l);flex:none} .dot.positif{background:#2fbf71} .dot.negatif{background:#f0616d} .tag{border:1px solid var(--l);border-radius:4px;padding:0 .4rem}
+.more{padding:.4rem 0 .4rem 4rem} .more a{color:var(--a);display:block} @media(max-width:40rem){.run summary em{display:none}.more{padding-left:0}}
+#inds,.row{margin:.6rem 0} #inds button{margin:0 .3rem .3rem 0} .meter{display:block;position:relative;width:100%;min-width:5rem;height:.6rem;background:var(--l)} .meter i{position:absolute;top:0;bottom:0}
 </style>
-<div class="w head"><div><h1>MACRO TERMINAL</h1><small>Makro, berita, dan pasar lintas aset</small></div><div><small>@@DATE@@</small> <button id="theme">Gelap / terang</button></div></div>
-<div class="tape">@@TAPE@@</div>
-<nav><div class="w row"><button data-v="today">Hari ini</button><button data-v="brief">Briefing lengkap</button><button data-v="market">Pasar</button><button data-v="macro">Kesimpulan</button><button data-v="board">MacroBoard</button></div></nav>
+<div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Gelap / terang</button></div></div>
+<nav><div class="w row"><button data-v="today">Hari ini</button><button data-v="brief">Briefing lengkap</button><button data-v="market">Pasar</button><button data-v="signal">Sinyal &amp; simulasi</button><button data-v="shock">Correlation shocks</button><button data-v="macro">Kesimpulan</button></div></nav>
 <main class="w">
-<div data-page="today">@@SHORT@@@@RADAR@@<div class="nums" id="nums"></div><div class="box"><h2>Berita utama</h2><h1>@@LEADH@@</h1></div><div class="top4">@@TOP@@</div>
+<div data-page="today"><div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
+<div class="hero">@@COVER@@<div><em>Fokus hari ini</em><h1>@@LEADH@@</h1></div></div><div class="top4">@@TOP@@</div>
 <div class="cols"><div>
 <div class="box lead"><h2>Sekilas berita utama</h2><p>@@LEADP@@</p>@@LEADS@@<p><b>Liputan:</b> @@COUNT@@</p><ul>@@OLDER@@</ul></div>
 
 <h2>Kabar terkini</h2>@@WIRES@@</div>
 <aside>@@ODDS@@<section class="box"><h2>Agenda terdekat</h2><div id="agenda"></div></section></aside></div></div>
-<div data-page="brief" class="run"><div class="row"><button data-c="">Semua</button>@@CHIPS@@</div><p><small>Nada dan catatan dibuat otomatis dari kata kunci. Bisa keliru, dan bukan saran investasi.</small></p><div class="nums">@@PULSE@@</div><p><input id="q" type="search" placeholder="Cari judul" aria-label="Cari judul"></p>@@RUN@@</div>
-<div data-page="market">@@MARKET@@<h2>Kripto langsung</h2><div class="grid"><div class="box"><h3>Harga antar CEX</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid</h3><div id="hl"></div></div><div class="box wide"><h3>DEX teramai</h3><div id="dex"></div></div></div></div>
-<div data-page="board"><p><a href="@@BOARD@@" target="_blank" rel="noopener">Buka layar penuh</a></p><iframe id="board" data-src="@@BOARD@@" title="MacroBoard" style="width:100%;height:80vh;border:0;border-radius:14px"></iframe></div>
-<div data-page="macro">@@FULL@@<h2>Agenda berikutnya</h2><div id="cal" class="grid"></div></div>
+<div data-page="brief" class="run"><div class="row"><button data-c="">Semua</button>@@CHIPS@@</div><p><input id="q" type="search" placeholder="Cari judul" aria-label="Cari judul"></p>@@RUN@@</div>
+<div data-page="market"><div class="row" id="tvtabs"></div><div class="box" id="tv"></div>@@MARKET@@<h2>Kripto langsung</h2><div class="grid"><div class="box"><h3>Harga antar CEX</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid</h3><div id="hl"></div></div><div class="box wide"><h3>DEX teramai</h3><div id="dex"></div></div></div></div>
+<div data-page="signal"><div class="row" id="mode"></div><div id="inds"></div><p id="snote"></p><div class="grid" id="sig"></div></div>
+<div data-page="shock"><div class="row" id="shtabs"></div><div class="box scroll" id="shbody"></div></div>
+<div data-page="macro">@@SUM@@<h2>Agenda berikutnya</h2><div id="cal" class="grid"></div></div>
 </main>
 <script>
 const $=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x),done={};
@@ -353,7 +341,7 @@ function card(name,price,ch,p,note){
 }
 async function prices(){
  const out=IDX.map(x=>card(x[0],x[1],x[2],x[3],'Saat situs diperbarui, Yahoo Finance'));
- for(const c of ['BTC','SOL'])try{
+ for(const c of ['BTC'])try{
   const [t,k]=await Promise.all([J(`${BN}ticker/24hr?symbol=${c}USDT`),J(`${BN}klines?symbol=${c}USDT&interval=1h&limit=48`)]);
   out.push(card(c,t.lastPrice,+t.priceChangePercent,k.map(x=>+x[4]),'Langsung, Binance'));
  }catch(e){out.push(`<div><small>${c}</small><br>Belum bisa dimuat</div>`)}
@@ -559,12 +547,36 @@ function calendar(){
  const html=up.map(x=>`<div class="box"><small>${x.d.toLocaleDateString('id-ID',{timeZone:'UTC',dateStyle:'medium'})}</small><br><b>${x.flag} ${esc(x.name)}</b></div>`).join('');
  id('cal').innerHTML=html;id('agenda').innerHTML=html;
 }
+@@BOARD@@
+const TV=[['Heatmap saham','stock-heatmap',{dataSource:'SPX500',blockSize:'market_cap_basic',blockColor:'change',grouping:'sector',hasTopBar:true}],
+['Heatmap kripto','crypto-coins-heatmap',{dataSource:'Crypto',blockSize:'market_cap_calc',blockColor:'change',hasTopBar:true}],
+['Kalender ekonomi','events',{countryFilter:'us,eu,gb,jp,cn,id',importanceFilter:'0,1'}],
+['Kekuatan forex','forex-heat-map',{currencies:['USD','EUR','GBP','JPY','AUD','CAD','CHF','CNY','IDR']}],
+['Screener kripto','screener',{market:'crypto',screener_type:'crypto_mkt',displayCurrency:'USD'}],
+['Chart','advanced-chart',{symbol:'OANDA:XAUUSD',interval:'60',allow_symbol_change:true}]];
+function btns(el,names,on,fn){el.innerHTML='';names.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',i===on);b.onclick=()=>fn(i);el.appendChild(b)})}
+function tv(k){btns(id('tvtabs'),TV.map(x=>x[0]),k,tv);const box=id('tv');box.innerHTML='<div class="tradingview-widget-container" style="height:600px"><div class="tradingview-widget-container__widget" style="height:100%"></div></div>';
+ const c=document.createElement('script');c.async=true;c.src='https://s3.tradingview.com/external-embedding/embed-widget-'+TV[k][1]+'.js';
+ c.textContent=JSON.stringify({width:'100%',height:600,colorTheme:document.documentElement.classList.contains('light')?'light':'dark',theme:'dark',locale:'en',...TV[k][2]});box.firstChild.appendChild(c)}
+let sim=false,si='DXY',sd=1;
+function signal(){btns(id('mode'),['Data nyata','Simulasi'],+sim,i=>{sim=!!i;signal()});
+ const box=id('inds');box.innerHTML='';
+ if(sim){IND_GROUPS.forEach(g=>g.inds.forEach(x=>{const b=document.createElement('button');b.textContent=x.id;b.title=x.desc;b.setAttribute('aria-pressed',x.id===si);b.onclick=()=>{si=x.id;signal()};box.appendChild(b)}));
+  const d=document.createElement('button');d.textContent=sd>0?'Kalau naik ▲':'Kalau turun ▼';d.className=sd>0?'up':'down';d.onclick=()=>{sd=-sd;signal()};box.appendChild(d)}
+ id('snote').textContent=sim?`Simulasi: kalau ${si} ${sd>0?'naik':'turun'}`:`Gabungan arah semua indikator FRED, data ${ASOF}. Skor -1 sampai +1, bukan saran investasi.`;
+ id('sig').innerHTML=SECTIONS.map(sec=>'<div class="box"><h2>'+sec.label+'</h2><table>'+sec.assets.map(a=>{let sum=0,max=0;
+  for(const k in C){const d=sim?(k===si?sd:0):(DIR[k]||0),v=(C[k][a.id]||0)*d;sum+=v;max+=sim?(d?2:0):Math.abs(v)}
+  const r=max?sum/max:0,l=r>=.3?'LONG':r<=-.3?'SHORT':'NETRAL',cl=r>=.3?'up':r<=-.3?'down':'';
+  return `<tr><td><b>${a.id}</b></td><td><span class="meter"><i style="${r<0?'right':'left'}:50%;width:${Math.abs(r)*50}%;background:${r<0?'#f0616d':'#2fbf71'}"></i></span></td><td>${r>0?'+':''}${r.toFixed(2)}</td><td class="${cl}">${l}</td></tr>`}).join('')+'</table></div>').join('')}
+function shock(k){if(!SHOCKS.length){id('shbody').textContent='Data gagal dimuat.';return}
+ btns(id('shtabs'),SHOCKS.map(x=>x.title),k,shock);const x=SHOCKS[k];
+ id('shbody').innerHTML=`<h2>${x.title}</h2><p>${x.ctx}</p><table><tr><th>Aset</th><th>Arah</th><th style="text-align:left">Alasan</th></tr>${x.chain.map(c=>`<tr><td><b>${c.a}</b></td><td class="${c.d==='up'?'up':c.d==='dn'?'down':''}">${c.d==='up'?'▲ Naik':c.d==='dn'?'▼ Turun':'Campur'}</td><td style="text-align:left;white-space:normal">${c.w}</td></tr>`).join('')}</table>`}
 function show(){
- const v=['brief','market','macro','board'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
+ const v=['brief','market','macro','signal','shock'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
  $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(done[v])return;done[v]=1;
- if(v==='board')id('board').src=id('board').dataset.src;
+ if(v==='market')tv(0);if(v==='signal')signal();if(v==='shock')shock(0);
  if(v==='market'){cex();dex();setInterval(()=>{if(!id('heat').closest('[data-page]').hidden){cex();dex()}},60000)}
  
 }
@@ -642,7 +654,7 @@ def main():
     (out / "sw.js").write_text(SW)
     for n in (192, 512):
         (out / f"icon-{n}.png").write_bytes(png(n))
-    (out / "manifest.json").write_text(json.dumps({"name": "Macro Terminal", "short_name": "Terminal", "start_url": "./", "display": "standalone",
+    (out / "manifest.json").write_text(json.dumps({"name": "Hola Bitches", "short_name": "Hola", "start_url": "./", "display": "standalone",
         "background_color": "#090d13", "theme_color": "#090d13",
         "icons": [{"src": f"icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in (192, 512)]}))
     print("situs ditulis")
