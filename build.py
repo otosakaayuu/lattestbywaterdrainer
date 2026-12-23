@@ -120,16 +120,20 @@ GROUPS = {
  "Crypto": [("Bitcoin","BTC-USD"),("Ethereum","ETH-USD"),("Solana","SOL-USD")],
 }
 MARKET = {}
+SERIES = {}
 
 def load_market():
     for name, sym in [x for g in GROUPS.values() for x in g] + [("QQQ", "QQQ")]:
         try:
             r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/" + requests.utils.quote(sym),
-                             params={"range": "3mo", "interval": "1d"}, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+                             params={"range": "1y", "interval": "1d"}, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
             r.raise_for_status()
-            p = [x for x in r.json()["chart"]["result"][0]["indicators"]["quote"][0]["close"] if x]
+            res = r.json()["chart"]["result"][0]
+            s = [[(t + res["meta"].get("gmtoffset", 0)) // 86400, round(c, 4)] for t, c in zip(res["timestamp"], res["indicators"]["quote"][0]["close"]) if c]
+            p = [c for _, c in s]
             if len(p) > 22:
-                MARKET[name] = (p[-1], (p[-1]/p[-2]-1)*100, (p[-1]/p[-22]-1)*100, p)
+                MARKET[name] = (p[-1], (p[-1]/p[-2]-1)*100, (p[-1]/p[-22]-1)*100, p[-63:])
+                SERIES[name] = s
         except Exception as ex:
             print(name, ex, file=sys.stderr)
 
@@ -198,8 +202,6 @@ def verdict(data):
 
 RAW = "https://raw.githubusercontent.com/otosakaayuu/Macro-Correlation/main/"
 
-SHOCKS_EN = [{'title': 'Gold rises', 'ctx': 'Usually driven by lower real yields, a weaker USD, or risk-off and geopolitical stress. Each ripples differently.', 'chain': [{'a': 'USDJPY', 'd': 'dn', 'w': 'Weaker dollar lifts JPY'}, {'a': 'DXY', 'd': 'dn', 'w': 'Gold and the dollar usually move inversely'}, {'a': 'BTC', 'd': 'up', 'w': 'Lower real yields favour hard-money assets'}, {'a': 'SILVER', 'd': 'up', 'w': 'Follows gold with more leverage'}, {'a': 'US10Y', 'd': 'dn', 'w': 'Falling real yields pull the 10Y down'}, {'a': 'SPY/QQQ', 'd': 'neutral', 'w': 'Down if risk-off, up if driven by a weak dollar'}]}, {'title': 'DXY rises', 'ctx': 'The dollar wrecking ball: pressure on most USD-priced assets and a broad risk-off signal.', 'chain': [{'a': 'GOLD', 'd': 'dn', 'w': 'Costlier for non-USD buyers'}, {'a': 'BTC/ETH', 'd': 'dn', 'w': 'USD-priced and hit by risk-off'}, {'a': 'OIL', 'd': 'dn', 'w': 'Costlier outside the US'}, {'a': 'EURUSD', 'd': 'dn', 'w': 'Direct inverse of DXY'}, {'a': 'AUDUSD', 'd': 'dn', 'w': 'Risk currency under double pressure'}, {'a': 'USDJPY', 'd': 'up', 'w': 'Dollar gains against the yen'}]}, {'title': 'VIX rises', 'ctx': 'Fear mode: risk currencies are sold and safe havens bought.', 'chain': [{'a': 'AUDJPY', 'd': 'dn', 'w': 'Risk currency sold, haven bought'}, {'a': 'AUDCHF', 'd': 'dn', 'w': 'Same logic against the franc'}, {'a': 'GOLD', 'd': 'up', 'w': 'Classic safe haven'}, {'a': 'BTC/ALT', 'd': 'dn', 'w': 'High-beta assets sold first'}, {'a': 'USDJPY', 'd': 'dn', 'w': 'Haven demand for yen'}, {'a': 'COPPER', 'd': 'dn', 'w': 'Demand outlook deteriorates'}]}, {'title': 'US10Y rises', 'ctx': 'Higher for longer: rising inflation expectations or a strong economy.', 'chain': [{'a': 'GOLD', 'd': 'dn', 'w': 'Higher opportunity cost of holding gold'}, {'a': 'QQQ', 'd': 'dn', 'w': 'Future earnings discounted harder'}, {'a': 'USDJPY', 'd': 'up', 'w': 'US-Japan rate gap widens'}, {'a': 'BTC', 'd': 'dn', 'w': 'Yield competes with a zero-yield asset'}, {'a': 'EURUSD', 'd': 'dn', 'w': 'US yields attract capital'}, {'a': 'USDCHF', 'd': 'up', 'w': 'US yields exceed Swiss yields'}]}, {'title': 'Fed hikes rates', 'ctx': "Don't fight the Fed: a direct, fast signal across every asset class.", 'chain': [{'a': 'BTC/ALT', 'd': 'dn', 'w': 'No yield and a high risk premium'}, {'a': 'EURUSD', 'd': 'dn', 'w': 'Rate gap favours the dollar'}, {'a': 'USDJPY', 'd': 'up', 'w': 'US-Japan rate gap widens'}, {'a': 'QQQ', 'd': 'dn', 'w': 'Long-duration valuations compress'}, {'a': 'GOLD', 'd': 'dn', 'w': 'Strong dollar and higher real yields'}, {'a': 'USDCAD', 'd': 'up', 'w': 'If the BoC does not follow'}]}, {'title': 'Copper rallies', 'ctx': 'Dr. Copper: rising prices point to real industrial demand and global growth.', 'chain': [{'a': 'AUDUSD', 'd': 'up', 'w': 'Commodity exporter benefits'}, {'a': 'AUDJPY', 'd': 'up', 'w': 'Risk-on lifts AUD, weakens JPY'}, {'a': 'EURAUD', 'd': 'dn', 'w': 'AUD outperforms'}, {'a': 'OIL', 'd': 'up', 'w': 'Stronger growth, more energy demand'}, {'a': 'SPY/QQQ', 'd': 'up', 'w': 'Healthier earnings'}, {'a': 'GOLD', 'd': 'dn', 'w': 'Rotation out of havens'}]}, {'title': 'Fed QE (WALCL up)', 'ctx': 'Balance sheet expansion floods markets with liquidity, historically bullish for risk assets.', 'chain': [{'a': 'BTC', 'd': 'up', 'w': 'Highly sensitive to global liquidity'}, {'a': 'GOLD', 'd': 'up', 'w': 'Inflation hedge demand'}, {'a': 'AUDJPY', 'd': 'up', 'w': 'Carry trades return'}, {'a': 'AUDCHF', 'd': 'up', 'w': 'Haven franc weakens'}, {'a': 'SPY/QQQ', 'd': 'up', 'w': 'Liquidity supports equities'}, {'a': 'USDJPY', 'd': 'dn', 'w': 'More dollar supply'}]}, {'title': 'NFP beat', 'ctx': 'Stronger jobs than expected lead markets to price a more hawkish Fed.', 'chain': [{'a': 'DXY', 'd': 'up', 'w': 'Hawkish repricing'}, {'a': 'USDJPY', 'd': 'up', 'w': 'Strong dollar, patient BoJ'}, {'a': 'GOLD', 'd': 'dn', 'w': 'Dollar and rate expectations rise'}, {'a': 'BTC', 'd': 'dn', 'w': 'Fed pivot priced out'}, {'a': 'AUDUSD', 'd': 'dn', 'w': 'Dollar strength'}, {'a': 'SPY', 'd': 'neutral', 'w': 'Better earnings but higher discount rates'}]}, {'title': 'Oil rallies', 'ctx': 'Effects differ by country: exporters gain, importers lose.', 'chain': [{'a': 'USDCAD', 'd': 'dn', 'w': 'Canadian dollar strengthens'}, {'a': 'CADJPY', 'd': 'up', 'w': 'Exporter gains, importer loses'}, {'a': 'USDJPY', 'd': 'up', 'w': "Japan's trade deficit widens"}, {'a': 'AUDUSD', 'd': 'up', 'w': 'Energy exporter benefits'}, {'a': 'CPI', 'd': 'up', 'w': 'Inflation pressure keeps the Fed hawkish'}, {'a': 'SPY', 'd': 'neutral', 'w': 'Good if demand-driven, bad if supply shock'}]}, {'title': 'Weak China PMI', 'ctx': 'China is the main demand engine for commodities, so a slowdown ripples worldwide.', 'chain': [{'a': 'COPPER', 'd': 'dn', 'w': 'China uses about half of world supply'}, {'a': 'AUDUSD', 'd': 'dn', 'w': 'Heavy export exposure to China'}, {'a': 'OIL', 'd': 'dn', 'w': 'Demand outlook falls'}, {'a': 'EURJPY', 'd': 'dn', 'w': 'Yen bought in risk-off'}, {'a': 'GOLD', 'd': 'up', 'w': 'Recession hedging'}, {'a': 'IRON', 'd': 'dn', 'w': 'Demand is concentrated in China'}]}, {'title': 'Hawkish BoJ surprise', 'ctx': 'Can trigger a fast global unwind of yen carry trades.', 'chain': [{'a': 'USDJPY', 'd': 'dn', 'w': 'Sharp yen rally'}, {'a': 'AUDJPY', 'd': 'dn', 'w': 'Carry unwind'}, {'a': 'CADJPY', 'd': 'dn', 'w': 'Carry unwind'}, {'a': 'BTC/ALT', 'd': 'dn', 'w': 'Deleveraging hits risk assets'}, {'a': 'SPY', 'd': 'dn', 'w': 'Global risk-off'}, {'a': 'GOLD', 'd': 'up', 'w': 'Haven bid as volatility jumps'}]}, {'title': 'CPI beat', 'ctx': 'Sticky inflation makes a Fed pivot less likely.', 'chain': [{'a': 'DXY', 'd': 'up', 'w': 'Hawkish Fed expectations'}, {'a': 'USDJPY', 'd': 'up', 'w': 'Policy gap widens'}, {'a': 'GOLD', 'd': 'neutral', 'w': 'Hedge bid first, pressure if rates rise'}, {'a': 'BTC', 'd': 'dn', 'w': 'No pivot expected'}, {'a': 'SPY/QQQ', 'd': 'dn', 'w': 'Valuations compress'}, {'a': 'EURUSD', 'd': 'dn', 'w': 'Dollar strength'}]}]
-
 def board():
     """Data sinyal MacroBoard, ditanam langsung ke halaman."""
     try:
@@ -213,7 +215,7 @@ def board():
         m = json.loads(get("data/macro.json"))["indicators"]
         dirs = {k: v.get("dir", 0) for k, v in m.items()}
         js = js.replace(" naik'", " rising'")
-        return js + "const SHOCKS=" + json.dumps(SHOCKS_EN) + ";" + f"const DIR={json.dumps(dirs)},ASOF={json.dumps(max(v['date'] for v in m.values()))};"
+        return js + f"const DIR={json.dumps(dirs)},ASOF={json.dumps(max(v['date'] for v in m.values()))};"
     except Exception as e:
         print("board failed:", e)
         return "const IND_GROUPS=[],C={},SECTIONS=[],SHOCKS=[],DIR={},ASOF='unavailable';"
@@ -257,7 +259,7 @@ def render(data, failed):
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:15]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"DATE": f"{datetime.now(WIB):%d %b %Y, %H:%M} WIB" + (f". Failed feeds: {', '.join(failed)}" if failed else ""),
-        "TREND": trend, "SUM": summary(data), "BOARD": board(), "MARKET": market_html(), "PULSE": pulse(data), "IDX": json.dumps(indices() + [[n, MARKET[k][0], MARKET[k][1], MARKET[k][3]] for n, k in (("GOLD", "Gold"), ("OIL (Brent)", "Brent Oil")) if k in MARKET]), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "TREND": trend, "DATA": json.dumps({"s": SERIES, "g": {g: [n for n, _ in l] for g, l in GROUPS.items()}}), "BOARD": board(), "PULSE": pulse(data), "IDX": json.dumps(indices() + [[n, MARKET[k][0], MARKET[k][1], MARKET[k][3]] for n, k in (("GOLD", "Gold"), ("OIL (Brent)", "Brent Oil")) if k in MARKET]), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} articles from {len({i[1] for i in lead})} outlets", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
         "ODDS": f"<section class='box'><h2>Polymarket odds</h2><ul>{o}</ul><em>Market prices at last update, not certainties.</em></section>" if o else ""}
@@ -315,6 +317,7 @@ main>[data-page]:not([data-page=today]){max-width:82rem;margin:0 auto 3rem}
 [data-page]:not([data-page=today]) th{color:var(--dim);font-weight:600;border-bottom:2px solid var(--l)} [data-page]:not([data-page=today]) td{padding:.55rem .5rem;font-variant-numeric:tabular-nums}
 tbody tr:hover td{background:color-mix(in srgb,var(--a) 7%,transparent)}
 [data-page]:not([data-page=today]) button{border-radius:5px} .run section{background:var(--card);border:1px solid var(--l);border-radius:6px;padding:0 1.2rem;margin-bottom:1.2rem} .run section h2{color:var(--fg);padding-top:1rem;margin:0} .run article:last-child{border:0}
+select{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--l);border-radius:5px;padding:.3rem .6rem}
 </style>
 <div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Dark / light</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="brief">Full briefing</button><button data-v="market">Markets</button><button data-v="signal">Signals &amp; simulator</button><button data-v="shock">Correlation shocks</button><button data-v="macro">Outlook</button></div></nav>
@@ -327,10 +330,10 @@ tbody tr:hover td{background:color-mix(in srgb,var(--a) 7%,transparent)}
 <h2>Latest news</h2>@@WIRES@@</div>
 <aside>@@ODDS@@<section class="box"><h2>Upcoming events</h2><div id="agenda"></div></section></aside></div></div>
 <div data-page="brief" class="run"><header class="ph"><h2>Full briefing</h2><p>Every headline by topic. Open a story for its summary.</p></header><div class="row"><button data-c="">All</button>@@CHIPS@@</div><p><input id="q" type="search" placeholder="Search headlines" aria-label="Search headlines"></p>@@RUN@@</div>
-<div data-page="market"><header class="ph"><h2>Markets</h2><p>Indices, stocks, macro and live crypto.</p></header><div class="row" id="tvtabs"></div><div class="box" id="tv"></div>@@MARKET@@<h2>Live crypto</h2><div class="grid"><div class="box"><h3>Prices across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid</h3><div id="hl"></div></div><div class="box wide"><h3>Most active DEX pairs</h3><div id="dex"></div></div></div></div>
-<div data-page="signal"><header class="ph"><h2>Signals and simulator</h2><p>How macro indicators lean for each asset.</p></header><div class="row" id="mode"></div><div id="inds"></div><p id="snote"></p><div class="grid" id="sig"></div></div>
-<div data-page="shock"><header class="ph"><h2>Correlation shocks</h2><p>What usually moves when one variable jumps.</p></header><div class="row" id="shtabs"></div><div class="box scroll" id="shbody"></div></div>
-<div data-page="macro"><header class="ph"><h2>Outlook</h2><p>The market read, its drivers and what comes next.</p></header>@@SUM@@<h2>Next on the calendar</h2><div id="cal" class="grid"></div></div>
+<div data-page="market"><header class="ph"><h2>Markets</h2><p>Indices, stocks, macro and live crypto.</p></header><div class="row" id="tvtabs"></div><div id="mk"></div></div>
+<div data-page="signal"><header class="ph"><h2>Signals and simulator</h2><p>How macro indicators lean for each asset.</p></header><p id="snote"></p><div class="grid" id="sig"></div></div>
+<div data-page="shock"><header class="ph"><h2>Correlation shocks</h2><p>Rolling correlation, PCA, network structure and shock propagation.</p></header><div id="qc"></div></div>
+<div data-page="macro"><header class="ph"><h2>Outlook</h2><p>The market read, its drivers and what comes next.</p></header><div id="out"></div><h2>Next on the calendar</h2><div id="cal" class="grid"></div></div>
 </main>
 <script>
 const $=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x),done={};
@@ -557,37 +560,69 @@ function calendar(){
  id('cal').innerHTML=html;id('agenda').innerHTML=html;
 }
 @@BOARD@@
-const TV=[['Stock heatmap','stock-heatmap',{dataSource:'SPX500',blockSize:'market_cap_basic',blockColor:'change',grouping:'sector',hasTopBar:true}],
-['Crypto heatmap','crypto-coins-heatmap',{dataSource:'Crypto',blockSize:'market_cap_calc',blockColor:'change',hasTopBar:true}],
-['Economic calendar','events',{countryFilter:'us,eu,gb,jp,cn,id',importanceFilter:'0,1'}],
-['Forex strength','forex-heat-map',{currencies:['USD','EUR','GBP','JPY','AUD','CAD','CHF','CNY','IDR']}],
-['Crypto screener','screener',{market:'crypto',screener_type:'crypto_mkt',displayCurrency:'USD'}],
-['Chart','advanced-chart',{symbol:'OANDA:XAUUSD',interval:'60',allow_symbol_change:true}]];
+const DATA=@@DATA@@;
 function btns(el,names,on,fn){el.innerHTML='';names.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',i===on);b.onclick=()=>fn(i);el.appendChild(b)})}
-function tv(k){btns(id('tvtabs'),TV.map(x=>x[0]),k,tv);const box=id('tv');box.innerHTML='<div class="tradingview-widget-container" style="height:600px"><div class="tradingview-widget-container__widget" style="height:100%"></div></div>';
- const c=document.createElement('script');c.async=true;c.src='https://s3.tradingview.com/external-embedding/embed-widget-'+TV[k][1]+'.js';
- c.textContent=JSON.stringify({width:'100%',height:600,colorTheme:document.documentElement.classList.contains('light')?'light':'dark',theme:'dark',locale:'en',...TV[k][2]});box.firstChild.appendChild(c)}
-let sim=false,si='DXY',sd=1;
-function signal(){btns(id('mode'),['Live data','Simulator'],+sim,i=>{sim=!!i;signal()});
- const box=id('inds');box.innerHTML='';
- if(sim){IND_GROUPS.forEach(g=>g.inds.forEach(x=>{const b=document.createElement('button');b.textContent=x.id;b.title=x.desc;b.setAttribute('aria-pressed',x.id===si);b.onclick=()=>{si=x.id;signal()};box.appendChild(b)}));
-  const d=document.createElement('button');d.textContent=sd>0?'If it rises ▲':'If it falls ▼';d.className=sd>0?'up':'down';d.onclick=()=>{sd=-sd;signal()};box.appendChild(d)}
- id('snote').textContent=sim?`Scenario: ${si} ${sd>0?'rises':'falls'}`:`Combined direction of all FRED indicators, data as of ${ASOF}. Score from -1 to +1. Not investment advice.`;
- id('sig').innerHTML=SECTIONS.map(sec=>'<div class="box"><h2>'+sec.label+'</h2><table>'+sec.assets.map(a=>{let sum=0,max=0;
-  for(const k in C){const d=sim?(k===si?sd:0):(DIR[k]||0),v=(C[k][a.id]||0)*d;sum+=v;max+=sim?(d?2:0):Math.abs(v)}
-  const r=max?sum/max:0,l=r>=.3?'LONG':r<=-.3?'SHORT':'NEUTRAL',cl=r>=.3?'up':r<=-.3?'down':'';
-  return `<tr><td><b>${a.id}</b></td><td><span class="meter"><i style="${r<0?'right':'left'}:50%;width:${Math.abs(r)*50}%;background:${r<0?'#f0616d':'#2fbf71'}"></i></span></td><td>${r>0?'+':''}${r.toFixed(2)}</td><td class="${cl}">${l}</td></tr>`}).join('')+'</table></div>').join('')}
-function shock(k){if(!SHOCKS.length){id('shbody').textContent='Data failed to load.';return}
- btns(id('shtabs'),SHOCKS.map(x=>x.title),k,shock);const x=SHOCKS[k];
- id('shbody').innerHTML=`<h2>${x.title}</h2><p>${x.ctx}</p><table><tr><th>Asset</th><th>Direction</th><th style="text-align:left">Why</th></tr>${x.chain.map(c=>`<tr><td><b>${c.a}</b></td><td class="${c.d==='up'?'up':c.d==='dn'?'down':''}">${c.d==='up'?'▲ Up':c.d==='dn'?'▼ Down':'Mixed'}</td><td style="text-align:left;white-space:normal">${c.w}</td></tr>`).join('')}</table>`}
+const S=DATA.s,G=DATA.g;
+const mean=a=>a.reduce((s,x)=>s+x,0)/a.length,sd=a=>{const m=mean(a);return Math.sqrt(mean(a.map(x=>(x-m)**2)))||1e-9};
+const px=k=>S[k].map(x=>x[1]),ret=p=>p.slice(1).map((v,i)=>Math.log(v/p[i]));
+const chg=(p,d)=>(p.at(-1)/p[Math.max(0,p.length-1-d)]-1)*100,sma=(p,d)=>mean(p.slice(-d));
+function st(k){const p=px(k),r=ret(p),v=sd(r.slice(-21));return{k,last:p.at(-1),d:chg(p,1),w:chg(p,5),m:chg(p,21),q:chg(p,63),vol:v*Math.sqrt(k in {Bitcoin:1,Ethereum:1,Solana:1}?365:252)*100,dd:(p.at(-1)/Math.max(...p)-1)*100,z:(p.at(-1)-sma(p,50))/sd(p.slice(-50)),mom:Math.log(p.at(-1)/p.at(-Math.min(64,p.length)))/(v*Math.sqrt(63)),t:(p.at(-1)>sma(p,50))+(sma(p,50)>sma(p,200)),ma:sma(p,50)}}
+const box=(h,b,note='')=>`<div class="box scroll"><h2>${h}</h2>${note?`<p>${note}</p>`:''}${b}</div>`;
+const num=(x,s='')=>`<span class="${x<0?'down':'up'}">${x>0?'+':''}${x.toFixed(2)}${s}</span>`;
+function widget(el,name,cfg){const w=document.createElement('div');w.className='box tradingview-widget-container';w.innerHTML='<div class="tradingview-widget-container__widget" style="height:520px"></div>';
+ const c=document.createElement('script');c.async=true;c.src='https://s3.tradingview.com/external-embedding/embed-widget-'+name+'.js';
+ c.textContent=JSON.stringify({width:'100%',height:520,colorTheme:document.documentElement.classList.contains('light')?'light':'dark',locale:'en',...cfg});w.appendChild(c);el.appendChild(w)}
+const MT=[['Equities',['Indices','Tech stocks'],'stock-heatmap',{dataSource:'SPX500',blockSize:'market_cap_basic',blockColor:'change',grouping:'sector',hasTopBar:true}],
+['Crypto',['Crypto'],'crypto-coins-heatmap',{dataSource:'Crypto',blockSize:'market_cap_calc',blockColor:'change'}],
+['Rates, commodities & FX',['Macro'],'forex-cross-rates',{currencies:['USD','EUR','GBP','JPY','AUD','CNY','IDR']}]];
+function market(k=0){const[,groups,w,cfg]=MT[k];btns(id('tvtabs'),MT.map(x=>x[0]),k,market);
+ const names=groups.flatMap(g=>G[g]).filter(n=>S[n]),a=names.map(st),el=id('mk');
+ el.innerHTML=box('Risk and return monitor',table(['Asset','Last','1D','1W','1M','3M','Ann. vol (21D)','From 1Y high','Z vs 50D'],a.map(x=>[x.k,n(x.last),num(x.d,'%'),num(x.w,'%'),num(x.m,'%'),num(x.q,'%'),x.vol.toFixed(1)+'%',num(x.dd,'%'),num(x.z)])))
+ +`<p><b>Breadth:</b> ${a.filter(x=>x.last>x.ma).length} of ${a.length} above their 50-day average.</p>`
+ +(k===1?box('Order book depth (Binance spot)','<div id="depth">Loading…</div>','Resting liquidity near mid price. Positive imbalance means more bids than asks.')+box('Hyperliquid perps','<div id="hl"></div>')+box('Prices across exchanges','<div id="cex"></div>')+box('Most active DEX pairs','<div id="dex"></div>'):'');
+ widget(el,w,cfg);if(k===1){cex();dex();depth()}}
+async function depth(){const rows=[];for(const c of['BTC','ETH','SOL'])try{const b=await J(`${BN}depth?symbol=${c}USDT&limit=5000`),mid=(+b.bids[0][0]+ +b.asks[0][0])/2;
+ const sum=(s,pc)=>s.filter(x=>Math.abs(x[0]/mid-1)<=pc).reduce((t,x)=>t+x[0]*x[1],0);
+ for(const pc of[.001,.005,.01]){const B=sum(b.bids,pc),A=sum(b.asks,pc),full=Math.abs(b.bids.at(-1)[0]/mid-1)>=pc&&Math.abs(b.asks.at(-1)[0]/mid-1)>=pc;rows.push([c,'±'+pc*100+'%'+(full?'':' (partial)'),'$'+big(B),'$'+big(A),num((B-A)/(B+A)*100,'%')])}}catch(e){}
+ if(id('depth'))id('depth').innerHTML=table(['Coin','Band','Bids','Asks','Imbalance'],rows)}
+function signal(){id('sig').innerHTML=SECTIONS.map(s=>box(s.label,table(['Asset','Score','Signal'],s.assets.map(a=>{let u=0,m=0;for(const k in C){const v=(C[k][a.id]||0)*(DIR[k]||0);u+=v;m+=Math.abs(v)}const r=m?u/m:0;return[a.id,num(r),`<b class="${r>=.3?'up':r<=-.3?'down':''}">${r>=.3?'LONG':r<=-.3?'SHORT':'NEUTRAL'}</b>`]})))).join('');id('snote').textContent=`Direction of all FRED indicators, data as of ${ASOF}. Score from -1 to +1. Not investment advice.`}
+const CA=['S&P 500','Nasdaq','Nikkei','IHSG','VIX','Dollar Index','Yield US 10Y','Gold','Brent Oil','EUR/USD','Bitcoin','Ethereum'].filter(k=>S[k]);
+// returns on dates shared by all assets
+function panel(){const m=CA.map(k=>new Map(S[k])),days=[...m[0].keys()].filter(d=>m.every(x=>x.has(d)));return m.map(x=>ret(days.map(d=>x.get(d))))}
+const corr=(a,b)=>{const x=mean(a),y=mean(b);return mean(a.map((v,i)=>(v-x)*(b[i]-y)))/sd(a)/sd(b)};
+const matrix=R=>R.map(a=>R.map(b=>corr(a,b)));
+function eig1(M){let v=M.map(()=>1),l=0;for(let i=0;i<60;i++){const w=M.map(r=>r.reduce((s,x,j)=>s+x*v[j],0));l=Math.hypot(...w);v=w.map(x=>x/l)}return l/M.length}
+function mst(M){const inT=[0],e=[];while(inT.length<M.length){let b;for(const i of inT)M[i].forEach((c,j)=>{if(!inT.includes(j)){const d=Math.sqrt(Math.max(0,2*(1-c)));if(!b||d<b[2])b=[i,j,d,c]}});inT.push(b[1]);e.push(b)}return e}
+let src0=0,k0=-2;
+function shock(){if(CA.length<3){id('qc').textContent='Not enough data.';return}
+ const R=panel(),now=R.map(r=>r.slice(-30)),M=matrix(now),L=matrix(R),N=CA.length;
+ const heat=`<table><tr><th></th>${CA.map(k=>`<th>${k}</th>`).join('')}</tr>${M.map((r,i)=>`<tr><td>${CA[i]}</td>${r.map(c=>`<td style="background:rgba(${c<0?'240,97,109':'47,191,113'},${Math.abs(c)*.75})">${c.toFixed(2)}</td>`).join('')}</tr>`).join('')}</table>`;
+ const pos=CA.map((_,i)=>[300+230*Math.cos(i/N*6.283),210+165*Math.sin(i/N*6.283)]);
+ const net=`<svg viewBox="0 0 600 420" style="height:auto;max-width:44rem;stroke-width:1">${mst(M).map(([i,j,,c])=>`<line x1="${pos[i][0]}" y1="${pos[i][1]}" x2="${pos[j][0]}" y2="${pos[j][1]}" stroke="${c<0?'#f0616d':'#2fbf71'}" stroke-width="${1+Math.abs(c)*6}"/>`).join('')}${pos.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="currentColor"/><text x="${p[0]}" y="${p[1]-12}" text-anchor="middle" fill="currentColor" stroke="none" font-size="13">${CA[i]}</text>`).join('')}</svg>`;
+ const br=[];M.forEach((r,i)=>r.forEach((c,j)=>{if(j>i)br.push([CA[i]+' / '+CA[j],c,L[i][j],c-L[i][j]])}));br.sort((a,b)=>Math.abs(b[3])-Math.abs(a[3]));
+ const hist=[];for(let t=30;t<=R[0].length;t+=3)hist.push(eig1(matrix(R.map(r=>r.slice(t-30,t)))));const ar=eig1(M),pct=hist.filter(x=>x<=ar).length/hist.length*100;
+ const move=sd(now[src0])*k0;
+ id('qc').innerHTML=box('Systemic concentration (PCA)',`<h3>${(ar*100).toFixed(0)}% of variance in the first component, ${pct.toFixed(0)}th percentile of the past year</h3>`,'Higher values mean assets move together and diversification is weaker.')
+ +box('Conditional shock propagation',`<p><select id="ss">${CA.map((k,i)=>`<option value="${i}" ${i==src0?'selected':''}>${k}</option>`).join('')}</select> <select id="sk">${[-3,-2,-1,1,2,3].map(k=>`<option ${k==k0?'selected':''} value="${k}">${k>0?'+':''}${k} sigma</option>`).join('')}</select> = ${(move*100).toFixed(2)}% daily move</p>`+table(['Asset','Expected move','Beta','Correlation','R²'],CA.map((k,j)=>[k,j,M[src0][j]*sd(now[j])/sd(now[src0])]).filter(x=>x[1]!=src0).map(([k,j,b])=>[k,b*move*100,b,M[src0][j]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([k,e,b,c])=>[k,num(e,'%'),b.toFixed(2),c.toFixed(2),(c*c).toFixed(2)])),'Linear estimate from the last 30 shared sessions. Low R² means a weak relationship. Yield is measured as a relative change.')
+ +box('Correlation matrix, 30 sessions',heat)+box('Minimum spanning tree',net,'The strongest links by distance √(2(1−ρ)). Green is positive, red is negative.')
+ +box('Largest correlation breaks',table(['Pair','30D','1Y','Change'],br.slice(0,8).map(x=>[x[0],x[1].toFixed(2),x[2].toFixed(2),num(x[3])])));
+ id('ss').onchange=e=>{src0=+e.target.value;shock()};id('sk').onchange=e=>{k0=+e.target.value;shock()}}
+function outlook(){const F=[['Equity trend','S&P 500',1],['Growth leadership','Nasdaq',1],['Volatility','VIX',-1],['Dollar','Dollar Index',-1],['Rates','Yield US 10Y',-1],['Oil impulse','Brent Oil',-1],['Crypto risk appetite','Bitcoin',1]].filter(f=>S[f[1]]).map(([name,k,s])=>{const x=st(k),score=Math.max(-1,Math.min(1,s*(.6*x.mom+.4*x.z/2)));return{name,x,score}});
+ if(F.length<4){id('out').innerHTML=box('Outlook','Not enough market data.');return}
+ const c=Math.round(mean(F.map(f=>f.score))*100),reg=c>=25?'Risk-on':c<=-25?'Risk-off':'Neutral / transition',agree=F.filter(f=>Math.sign(f.score)===Math.sign(c)).length;
+ const s=[...F].sort((a,b)=>b.score-a.score),all=Object.values(G).flat().filter(k=>S[k]&&k!=='VIX'&&k!=='Yield US 10Y').map(st).sort((a,b)=>b.mom-a.mom);
+ const lv=all.filter(x=>['S&P 500','Bitcoin','Gold','Dollar Index','Brent Oil'].includes(x.k));
+ id('out').innerHTML=box(`${reg}: composite ${c>0?'+':''}${c} on a -100 to +100 scale`,`<p>${agree} of ${F.length} factors agree with the composite sign. Strongest support: ${s[0].name} (${s[0].score.toFixed(2)}). Largest drag: ${s.at(-1).name} (${s.at(-1).score.toFixed(2)}).</p>`)
+ +box('Factor attribution',table(['Factor','Proxy','Score','1M','3M'],F.map(f=>[f.name,f.x.k,num(f.score),num(f.x.m,'%'),num(f.x.q,'%')])),'Score = 60% volatility-adjusted 3M momentum + 40% distance from the 50D average, signed for risk assets and capped at ±1.')
+ +box('Levels that change the view',table(['Asset','Last','50D average','Gap','Trigger'],lv.map(x=>[x.k,n(x.last),n(x.ma),num((x.last/x.ma-1)*100,'%'),`A close ${x.last>x.ma?'below':'above'} ${n(x.ma)} flips the short-term trend`])))
+ +box('Cross-asset momentum ranking',table(['Asset','Risk-adjusted momentum','Trend','Ann. vol'],all.map(x=>[x.k,num(x.mom),['Down','Mixed','Up'][x.t],x.vol.toFixed(1)+'%'])),'A rules-based read of price data, not investment advice.')}
 function show(){
  const v=['brief','market','macro','signal','shock'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
  $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(done[v])return;done[v]=1;
- if(v==='market')tv(0);if(v==='signal')signal();if(v==='shock')shock(0);
- if(v==='market'){cex();dex();setInterval(()=>{if(location.hash==='#market'){cex();dex()}},60000)}
- 
+ if(v==='market'){market(0);setInterval(()=>{if(location.hash==='#market'&&id('hl')){cex();dex();depth()}},60000)}
+ if(v==='signal')signal();if(v==='shock')shock();if(v==='macro')outlook();
 }
 function filter(){
  const k=id('q').value.toLowerCase();
