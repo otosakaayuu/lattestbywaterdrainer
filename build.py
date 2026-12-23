@@ -3,17 +3,6 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import feedparser, requests
 
-FEEDS = {
-    "OpenAI": "https://openai.com/news/rss.xml",
-    "Google DeepMind": "https://deepmind.google/blog/rss.xml",
-    "Google Research": "https://research.google/blog/rss",
-    "Hugging Face": "https://huggingface.co/blog/feed.xml",
-    "Mistral": "https://mistral.ai/news/rss",
-    "Ars Technica": "https://arstechnica.com/ai/feed/",
-    "TechCrunch": "https://techcrunch.com/category/artificial-intelligence/feed/",
-    "The Verge": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
-    "arXiv": "https://rss.arxiv.org/rss/cs.AI",
-}
 WIB = timezone(timedelta(hours=7))
 
 def clean(s):
@@ -42,245 +31,162 @@ def fetch(name, url):
             items.append((calendar.timegm(t), name, clean(e.get("title", "")), link, text, image(e)))
     return items
 
-TOPICS = {
-    "Model baru": r"\b(introduc\w*|launch\w*|releas\w*|model|gpt|claude|gemini|llama)\b",
-    "Agen": r"\bagent\w*",
-    "Riset": r"\b(research|paper|benchmark|study|arxiv)\b",
-    "Bisnis": r"\b(funding|raises?|valuation|revenue|acqui\w+|ipo|deal)\b",
-    "Regulasi & keamanan": r"\b(law|regulat\w+|policy|safety|security|lawsuit|court)\b",
-    "Chip & komputasi": r"\b(chips?|gpus?|nvidia|data cent\w+|compute)\b",
+CATS = {
+ "Dunia": {"BBC": "https://feeds.bbci.co.uk/news/world/rss.xml", "Al Jazeera": "https://www.aljazeera.com/xml/rss/all.xml", "The Guardian": "https://www.theguardian.com/world/rss"},
+ "Indonesia": {"Antara": "https://www.antaranews.com/rss/terkini.xml"},
+ "Politik": {"NPR": "https://feeds.npr.org/1014/rss.xml"},
+ "Ekonomi & pasar": {"BBC Business": "https://feeds.bbci.co.uk/news/business/rss.xml", "CNBC": "https://www.cnbc.com/id/100003114/device/rss/rss.html"},
+ "Kripto": {"CoinDesk": "https://www.coindesk.com/arc/outboundfeeds/rss/", "Decrypt": "https://decrypt.co/feed"},
+ "Tech & AI": {"OpenAI": "https://openai.com/news/rss.xml", "Google DeepMind": "https://deepmind.google/blog/rss.xml", "Hugging Face": "https://huggingface.co/blog/feed.xml",
+   "TechCrunch": "https://techcrunch.com/category/artificial-intelligence/feed/", "Ars Technica": "https://arstechnica.com/ai/feed/", "The Verge": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"},
 }
-COMPANIES = ["OpenAI", "Anthropic", "Google", "Meta", "Microsoft", "Nvidia", "Apple", "Mistral", "DeepSeek", "xAI"]
+STOP = set("the a an and or of to in on for with is are its how new from at by as after over says said will be has have his her their this that what why who more than amid into could not can you yang dan di ke dari untuk dengan".split())
+E = html.escape
 
-def topics(i):
-    text = f"{i[2]} {i[4]}"
-    found = [t for t, p in TOPICS.items() if re.search(p, text, re.I)]
-    if i[1] == "arXiv" and "Riset" not in found:
-        found.append("Riset")
-    return found or ["Lainnya"]
+def a(i, cls=""):
+    return f'<a class="{cls}" href="{E(i[3])}" target="_blank" rel="noopener">{E(i[2])}</a>'
 
-def link(i):
-    return f'<a href="{html.escape(i[3])}" target="_blank" rel="noopener">{html.escape(i[2])}</a>'
+def src(i):
+    return f'<em>{E(i[1])}, {datetime.fromtimestamp(i[0], WIB):%d/%m %H:%M}</em>'
 
-def card(i):
-    ts, src, title, url, text, img = i
-    esc = html.escape
-    d = datetime.fromtimestamp(ts, WIB)
-    pic = f'<img src="{esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' if img else ""
-    tags = topics(i)
-    hue = zlib.crc32(src.encode()) % 360
-    pic = f'<div class="cover" style="--h:{hue}"><span>{esc(src)}</span>{pic}</div>'
-    return (f'<article data-s="{esc(src)}" data-g="{esc("|".join(tags))}" data-u="{esc(url)}" data-t="{ts}">{pic}'
-            f'<small>{esc(src)}, {d:%d/%m %H:%M} <b></b></small><h3>{link(i)}</h3><p>{esc(text)}</p>'
-            f'<footer><span>{esc(", ".join(tags))}</span><button class="save">Simpan</button></footer></article>')
-
-def digest(items):
-    days = {}
+def cluster(items):
+    groups = []
     for i in items:
-        days.setdefault(datetime.fromtimestamp(i[0], WIB).date(), []).append(i)
-    out = []
-    for n, (day, news) in enumerate(sorted(days.items(), reverse=True)[:7]):
-        groups = {}
-        for i in news:
-            groups.setdefault(topics(i)[0], []).append(i)
-        body = "".join(
-            f"<h4>{html.escape(t)} ({len(g)})</h4><ul>" + "".join(f"<li>{link(i)}</li>" for i in g[:4]) + "</ul>"
-            for t, g in sorted(groups.items(), key=lambda x: -len(x[1])))
-        out.append(f'<details {"open" if n == 0 else ""}><summary>{day:%d/%m/%Y}: {len(news)} berita</summary>{body}</details>')
-    return "".join(out)
+        w = {x for x in re.findall(r"\w{3,}", i[2].lower()) if x not in STOP}
+        for g in groups:
+            common = len(w & g[0])
+            if common >= 3 or common >= 2 and common / len(w | g[0]) > 0.25:
+                g[1].append(i)
+                break
+        else:
+            groups.append((w, [i]))
+    now = time.time()
+    return sorted((g[1] for g in groups), key=lambda g: (len({i[1] for i in g}), g[0][0] > now - 43200, g[0][0]), reverse=True)
 
-def bars(title, counts):
-    top = max(counts.values(), default=0) or 1
-    rows = "".join(f'<div class="bar"><span>{html.escape(k)}</span><i style="width:{v/top*45:.0f}%"></i>{v}</div>'
-                   for k, v in sorted(counts.items(), key=lambda x: -x[1]) if v)
-    return f"<section><h3>{title}</h3>{rows}</section>"
+def odds():
+    try:
+        r = requests.get("https://gamma-api.polymarket.com/markets", timeout=30,
+                         params={"closed": "false", "order": "volume24hr", "ascending": "false", "limit": 40})
+        r.raise_for_status()
+        out = []
+        for m in r.json():
+            names, p = json.loads(m["outcomes"]), json.loads(m["outcomePrices"])
+            if 0.05 < float(p[0]) < 0.95:
+                out.append(f'<li>{E(m["question"])} <b>{E(names[0])} {float(p[0]):.0%}</b></li>')
+        return "".join(out[:8])
+    except Exception as ex:
+        print("odds:", ex, file=sys.stderr)
+        return ""
 
-def trends(items):
-    week = [i for i in items if i[0] > time.time() - 7 * 86400]
-    t = {k: sum(k in topics(i) for i in week) for k in TOPICS}
-    c = {k: sum(bool(re.search(rf"\b{k}\b", f"{i[2]} {i[4]}", re.I)) for i in week) for k in COMPANIES}
-    return ("<p>Jumlah berita 7 hari terakhir dari yang tersedia di feed.</p>"
-            + bars("Topik", t) + bars("Perusahaan yang disebut", c))
+def render(data, failed):
+    items = sorted((i for v in data.values() for i in v), reverse=True)
+    groups = cluster([i for i in items if i[0] > time.time() - 2 * 86400] or items)
+    lead = groups[0]
+    top = groups[1:5]
+    cover = "".join(f'<img src="{E(u)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">'
+                    for u in [next((i[5] for i in g if i[5]), "") for g in groups[:8]] if u)
+    cover = "<img".join(cover.split("<img")[:5])
+    trend = "".join(f'<a href="{E(g[0][3])}" target="_blank" rel="noopener">{E(g[0][2][:48])} <b>{len({i[1] for i in g})} media</b></a>' for g in groups[:7])
+    older = "".join(f"<li>{src(i)} {a(i)}</li>" for i in lead[1:5])
+    wires = "".join(f'<article><h3>{a(g[0])}</h3><p>{E(g[0][4])}</p>{src(g[0])}'
+                    + (f'<details><summary>{len(g)-1} liputan terkait</summary><ul>' + "".join(f"<li>{src(i)} {a(i)}</li>" for i in g[1:6]) + "</ul></details>" if len(g) > 1 else "")
+                    + "</article>" for g in groups[5:13])
+    chips = "".join(f'<button data-c="{E(c)}">{E(c)}</button>' for c in data)
+    run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(
+        f'<article><h3>{a(i)}</h3><p>{E(i[4])}</p>{src(i)}</article>' for i in v[:12]) + "</section>" for c, v in data.items() if v)
+    o = odds()
+    parts = {"DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Gagal diambil: {', '.join(failed)}" if failed else ""),
+        "TREND": trend, "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "COUNT": f"{len(lead)} artikel dari {len({i[1] for i in lead})} media", "OLDER": older,
+        "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
+        "ODDS": f"<section class='box'><h2>Peluang di Polymarket</h2><ul>{o}</ul><em>Harga pasar saat diperbarui, bukan kepastian.</em></section>" if o else ""}
+    return re.sub(r"@@(\w+)@@", lambda m: parts[m[1]], PAGE)
 
-PAGE = """<!doctype html><html lang="id"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Arus AI</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#2b2fd4">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+PAGE = """<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arus: berita, pasar, makro</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eef0f8,#0e1022);--card:light-dark(#fff,#191c35);--fg:light-dark(#14163a,#e9eaff);--dim:light-dark(#5a5d7e,#a3a6c8);--a:light-dark(#2b2fd4,#9da1ff)}
-*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.5 system-ui,sans-serif}
-header{background:#2b2fd4;color:#fff;padding:1rem max(1rem,calc(50% - 35rem))} h1{margin:0;font:800 clamp(2.2rem,8vw,4rem)/1.1 Georgia,serif}
-.wrap{max-width:72rem;margin:auto;padding:0 1rem 2rem}
-.tabs{position:sticky;top:0;background:var(--bg);padding:.6rem 0;z-index:1}
-button,input,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--dim);border-radius:2rem;padding:.35rem .8rem;cursor:pointer}
-.row{display:flex;gap:.4rem;overflow-x:auto;padding-bottom:.4rem} .row button{white-space:nowrap}
-input{flex:1;min-width:0;cursor:text} [aria-pressed=true]{background:var(--a);color:var(--bg)}
-main{display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:1rem}
-article,details,section{background:var(--card);padding:1rem;border-radius:.6rem;overflow-wrap:anywhere}
-article{display:flex;flex-direction:column} article img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:.4rem;margin-bottom:.6rem}
-article.lead{grid-column:1/-1;border-top:5px solid var(--a)} .lead img{max-height:24rem} .lead h3{font-size:clamp(1.5rem,4vw,2.4rem)}
-h3{font:700 1.2rem/1.3 Georgia,serif;margin:.3rem 0} a{color:inherit;text-decoration:none} a:hover{color:var(--a);text-decoration:underline}
-small,p,footer span{color:var(--dim)} b{color:var(--a)} footer{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:.5rem;font-size:.85rem}
-details,section{margin-bottom:1rem} summary{font-weight:700;cursor:pointer}
-.bar{display:flex;gap:.5rem;align-items:center;margin:.3rem 0} .bar span{width:11rem;flex:none} .bar i{height:1rem;background:var(--a);border-radius:3px}
-[hidden]{display:none!important}
-.wrap{max-width:80rem} header{background:linear-gradient(120deg,#1b1e9e,#2b2fd4 55%,#8b2fc9)}
-.tick{overflow:hidden;white-space:nowrap;background:var(--card);padding:.5rem 0} .tick div{display:inline-block;animation:t 90s linear infinite}
-.tick a{margin-right:2.5rem} .tick:hover div,.tick:focus-within div{animation-play-state:paused}
-@keyframes t{to{transform:translateX(-50%)}} @media(prefers-reduced-motion:reduce){.tick{overflow-x:auto}.tick div{animation:none}}
-.cols{display:grid;grid-template-columns:minmax(0,1fr) 20rem;gap:1.2rem;margin-top:.6rem} aside li{margin-bottom:.7rem} aside li small{display:block} aside ol{padding-left:1.2rem}
-@media(max-width:60rem){.cols{grid-template-columns:minmax(0,1fr)}}
-.cover{position:relative;aspect-ratio:16/9;border-radius:.4rem;overflow:hidden;background:linear-gradient(135deg,hsl(var(--h) 65% 35%),hsl(calc(var(--h) + 60) 70% 50%));display:grid;place-items:center;color:#fff;font:700 1.4rem Georgia,serif;margin-bottom:.6rem;cursor:pointer}
-.cover img{position:absolute;inset:0;height:100%;margin:0} .lead .cover{max-height:24rem;width:100%}
-article.read h3{color:var(--dim)} .kw{margin:0 .3rem .3rem 0} .tools{align-items:center;justify-content:flex-end} #count{margin-right:auto;color:var(--dim)}
-main.list{grid-template-columns:1fr} .list .cover,.list article p{display:none} #more{display:block;margin:1rem auto}
-dialog{max-width:36rem;width:92%;border:0;border-radius:.8rem;background:var(--card);color:var(--fg);padding:1.2rem} dialog::backdrop{background:#000a} dialog .cover img{position:absolute}
-:root[data-t=dark]{color-scheme:dark} :root[data-t=light]{color-scheme:light}
-/* gaya terminal */
-:root,:root[data-t=dark]{color-scheme:dark}
-:root{--bg:light-dark(#eef2f5,#06080b);--card:light-dark(#fff,#0d131b);--fg:light-dark(#0d131b,#e7ecf2);--dim:light-dark(#526070,#7c8798);--a:light-dark(#007a63,#00e6b8);--line:light-dark(#cdd6df,#232e3c);--mono:'IBM Plex Mono',monospace}
-body{font:13px/1.5 'IBM Plex Sans',sans-serif}
-.top{display:flex;align-items:center;gap:.7rem;padding:.4rem 1rem;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap;font-family:var(--mono)}
-.top i{font-style:normal;font-weight:700;background:#00e6b8;color:#00160f;border-radius:5px;padding:.1rem .35rem}
-.top strong{text-transform:uppercase;letter-spacing:.1em;line-height:1.1} .top strong small{display:block;font-size:.65rem}
-#clocks{display:flex;gap:1rem;margin-left:auto;flex-wrap:wrap} #clocks b{color:var(--fg);margin-left:.3rem} .live{color:var(--a)}
-header{background:none;color:var(--dim);padding:.8rem max(1rem,calc(50% - 39rem)) 0;font-family:var(--mono)} h1{font:700 1.5rem var(--mono);color:var(--fg)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.6rem;margin:.6rem 0}
-.stats div{background:var(--card);border:1px solid var(--line);border-top:2px solid var(--a);border-radius:8px;padding:.6rem .8rem} .stats small{display:block;text-transform:uppercase;font-family:var(--mono)} .stats b{font:700 1.5rem var(--mono)}
-button,input,select{border:1px solid var(--line);border-radius:4px;font:12px var(--mono)} [aria-pressed=true]{background:var(--a);color:var(--bg)}
-article,details,section{border:1px solid var(--line);border-radius:8px} h3{font-family:'IBM Plex Sans',sans-serif;font-size:1rem} .tick{border-block:1px solid var(--line);font-family:var(--mono)}
-.thead{display:none}
-main.term{display:block;border:1px solid var(--line)}
-.term article,.term article.lead{display:grid;grid-template-columns:9rem minmax(0,1fr) 11rem;gap:.2rem 1rem;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:.6rem .8rem;align-content:start}
-.term article:hover{box-shadow:inset 3px 0 var(--a)} .term .cover,.term article p{display:none}
-.term small{grid-column:1;grid-row:1/3;font-family:var(--mono)} .term h3{grid-column:2;margin:0;font-size:.95rem} .term .lead h3{font-size:1.15rem}
-.term footer{grid-column:3;grid-row:1/3;flex-wrap:wrap;margin:0;align-content:start}
-@media(min-width:44rem){.thead{display:grid;grid-template-columns:9rem minmax(0,1fr) 11rem;gap:1rem;padding:.4rem .8rem;font:600 11px var(--mono);text-transform:uppercase;color:var(--dim)}}
-@media(max-width:44rem){.term article,.term article.lead{display:flex}}
-.cols.wide{grid-template-columns:minmax(0,1fr)} .wide aside{display:none}
-#macro iframe{width:100%;height:85vh;border:1px solid var(--line);border-radius:8px;background:#06080b}
-.widget{margin-bottom:1rem;border:1px solid var(--line);border-radius:8px;overflow:hidden} .widget a{font-size:11px;color:var(--dim)}
+:root{color-scheme:dark;--bg:light-dark(#f6f7f9,#090d13);--card:light-dark(#fff,#111823);--fg:light-dark(#141b26,#e8edf3);--dim:light-dark(#586476,#8d99ab);--a:light-dark(#00775f,#2ee6bd);--l:light-dark(#d7dde5,#222d3c)}
+:root.light{color-scheme:light}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 'IBM Plex Sans',sans-serif;border-top:3px solid var(--a)}
+.w{max-width:72rem;margin:auto;padding:0 1rem} a{color:inherit;text-decoration:none} a:hover{color:var(--a)}
+h1,h2,h3{font-family:'Source Serif 4',serif;line-height:1.25;margin:0 0 .4rem} h1{font-size:2.2rem} h3{font-size:1.15rem}
+em,small{font-style:normal;font-size:12px;color:var(--dim)} p{color:var(--dim);margin:.2rem 0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding-top:1rem}
+button{font:inherit;font-size:13px;background:none;color:var(--fg);border:1px solid var(--l);border-radius:2rem;padding:.25rem .8rem;cursor:pointer;white-space:nowrap}
+[aria-pressed=true]{background:var(--a);color:var(--bg)}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--l);z-index:2;padding:.6rem 0}
+.row{display:flex;gap:.5rem;overflow-x:auto}
+.trend{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0} .trend a{border:1px solid var(--l);border-radius:2rem;padding:.2rem .8rem;font-size:13px} .trend b,li b{color:var(--a)}
+.hero{position:relative;height:23rem;display:flex;border-radius:12px;overflow:hidden;background:linear-gradient(120deg,#0b3b34,#122033)}
+.hero img{flex:1;min-width:0;object-fit:cover} .hero div{position:absolute;inset:auto 0 0;padding:4rem 1.5rem 1.2rem;background:linear-gradient(transparent,#000d);color:#fff} .hero em{color:#ddd}
+.top4{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:1rem;margin:.8rem 0 1.5rem} .top4 div{border-left:1px solid var(--l);padding-left:.8rem} .top4 em{display:block}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 21rem;gap:2rem} @media(max-width:60rem){.cols{grid-template-columns:minmax(0,1fr)}.hero{height:17rem}.hero h1{font-size:1.5rem}}
+.box{background:var(--card);border:1px solid var(--l);border-radius:12px;padding:1rem;margin-bottom:1.2rem;overflow-wrap:anywhere} .lead{border-left:3px solid var(--a)}
+ul{padding-left:1.1rem} li{margin-bottom:.6rem} article{border-bottom:1px solid var(--l);padding:.9rem 0;overflow-wrap:anywhere} summary{cursor:pointer;font-size:12px;color:var(--a)}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.8rem;margin:1rem 0} .nums>div{background:var(--card);border:1px solid var(--l);border-radius:10px;padding:.7rem}
+.nums strong{display:block;font-size:1.4rem} .up{color:#2fbf71} .down{color:#f0616d} svg{width:100%;height:34px;fill:none;stroke:currentColor;stroke-width:2}
+iframe{width:100%;height:85vh;border:0;border-radius:12px} .tv{height:540px;margin-bottom:1rem} .run h2{margin-top:1.5rem;color:var(--a)} [hidden]{display:none!important}
 </style>
-<div class="top"><i>AI</i><strong>ArusBoard<small>Signal Terminal</small></strong><div id="clocks"></div><span class="live">● LIVE</span></div>
-<header><h1>Arus AI</h1>Data diperbarui @@TIME@@ WIB</header>
-
-<div class="stats">@@STATS@@</div>
-<div class="tick"><div>@@TICK@@</div></div>
-<div class="wrap">
-<div class="tabs row"><button data-v="home">📰 Berita</button><button data-v="macro">📊 Macro</button><button data-v="market">📈 Market</button><button data-v="digest">Rangkuman harian</button><button data-v="trend">Tren</button><button data-v="saved">Disimpan</button></div>
-<div id="filters"><div class="row"><input id="q" type="search" placeholder="Cari berita" aria-label="Cari berita"><select id="src" aria-label="Sumber">@@SRC@@</select></div>
-<div class="row" id="topics">@@TOPICS@@</div></div>
-<p id="empty" hidden>Belum ada berita di sini. Ubah filter, atau tekan Simpan pada sebuah berita.</p>
+<div class="w head"><div><h1>Arus</h1><small>Berita, pasar, makro</small></div><div><small>@@DATE@@</small> <button id="theme">Gelap / terang</button></div></div>
+<nav><div class="w row"><button data-v="today">Hari ini</button><button data-v="brief">Briefing lengkap</button><button data-v="market">Pasar</button><button data-v="macro">Makro</button></div></nav>
+<main class="w">
+<div data-page="today"><div class="trend">@@TREND@@</div>
+<div class="hero">@@COVER@@<div><em>Fokus hari ini</em><h1>@@LEADH@@</h1></div></div><div class="top4">@@TOP@@</div>
 <div class="cols"><div>
-<div class="row tools"><span id="count"></span><button id="unread">Belum dibaca</button><button id="layout">Tampilan daftar</button><button id="theme">Gelap / terang</button></div>
-<div class="thead"><span>Sumber / waktu</span><span>Berita</span><span>Topik</span></div><main class="term">@@CARDS@@</main><button id="more">Muat lebih banyak</button><div id="digest" hidden>@@DIGEST@@</div><div id="trend" hidden>@@TREND@@</div><div id="macro" hidden></div><div id="market" hidden></div></div><aside>@@SIDE@@</aside></div>
-<dialog id="dlg"></dialog>
-</div>
+<div class="box lead"><h2>Sekilas berita utama</h2><p>@@LEADP@@</p>@@LEADS@@<p><b>Liputan:</b> @@COUNT@@</p><ul>@@OLDER@@</ul></div>
+<h2>Angka hari ini</h2><div class="nums" id="nums"><small>Memuat harga…</small></div>
+<h2>Kabar terkini</h2>@@WIRES@@</div>
+<aside>@@ODDS@@<section class="box"><h2>Agenda ekonomi</h2><div id="agenda"></div></section></aside></div></div>
+<div data-page="brief" class="run"><div class="row"><button data-c="">Semua</button>@@CHIPS@@</div><p><input id="q" type="search" placeholder="Cari judul" aria-label="Cari judul"></p>@@RUN@@</div>
+<div data-page="market"><div id="heat"></div></div>
+<div data-page="macro" id="macro"></div>
+</main>
 <script>
-const $=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x);
-let view='home',topic='Semua',saved=[];
-try{saved=JSON.parse(localStorage.getItem('saved'))||[]}catch(e){}
-function show(){
- const list=view==='home'||view==='saved',k=id('q').value.toLowerCase(),s=id('src').value;
- let first=true,n=0;
- $('article').forEach(a=>{
-  const on=saved.includes(a.dataset.u);
-  a.querySelector('.save').textContent=on?'Tersimpan':'Simpan';
-  a.hidden=!((view!=='saved'||on)&&(!s||a.dataset.s===s)&&(topic==='Semua'||a.dataset.g.split('|').includes(topic))&&a.textContent.toLowerCase().includes(k));
-  a.classList.toggle('lead',!a.hidden&&first);
-  if(!a.hidden){first=false;n++}
- });
- $('main')[0].hidden=id('filters').hidden=!list;
- id('digest').hidden=view!=='digest';id('trend').hidden=view!=='trend';
- id('empty').hidden=!list||n>0;
- $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
- $('#topics button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===topic));
+const $=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x),done={};
+let cat='';
+const get=()=>{try{return localStorage.getItem('light')}catch(e){}};
+document.documentElement.classList.toggle('light',get()==='1');
+function tv(el,name,cfg,h){
+ const d=document.createElement('div'),s=document.createElement('script');d.className='tv';d.style.height=h+'px';
+ d.innerHTML='<div class="tradingview-widget-container__widget"></div><a href="https://www.tradingview.com/" target="_blank" rel="noopener"><small>Data oleh TradingView</small></a>';
+ s.src=`https://s3.tradingview.com/external-embedding/embed-widget-${name}.js`;s.async=true;
+ s.textContent=JSON.stringify({colorTheme:get()==='1'?'light':'dark',locale:'id',width:'100%',height:h-20,...cfg});
+ d.append(s);id(el).append(d);
 }
-$('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;show()});
-$('#topics button').forEach(b=>b.onclick=()=>{topic=b.textContent;show()});
-$('.save').forEach(b=>b.onclick=()=>{
- const u=b.closest('article').dataset.u;
- saved=saved.includes(u)?saved.filter(x=>x!==u):[...saved,u];
- try{localStorage.setItem('saved',JSON.stringify(saved))}catch(e){}
- show();
-});
-$('article').forEach(a=>{if(Date.now()/1000-a.dataset.t<86400)a.querySelector('b').textContent='Baru'});
-id('q').oninput=id('src').onchange=()=>show();show();
-let read=[],limit=24,onlyNew=false;
-const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-try{read=JSON.parse(get('read'))||[]}catch(e){}
-if(get('theme'))document.documentElement.dataset.t=get('theme');
-const base=show;
-show=()=>{base();let n=0;
- $('article').forEach(a=>{const r=read.includes(a.dataset.u);a.classList.toggle('read',r);if(onlyNew&&r)a.hidden=true;
-  if(!a.hidden&&++n>limit)a.hidden=true});
- $('article').forEach(a=>a.classList.remove('lead'));const l=$('article').find(a=>!a.hidden);if(l)l.classList.add('lead');
- id('count').textContent=n+' berita';id('more').hidden=n<=limit||!(view==='home'||view==='saved');
- document.querySelector('.tools').hidden=!(view==='home'||view==='saved');
- id('unread').setAttribute('aria-pressed',onlyNew);
-};
-const mark=u=>{if(!read.includes(u)){read=[...read,u].slice(-500);put('read',JSON.stringify(read))}};
-$('article').forEach(a=>{
- const u=a.dataset.u,h=(Date.now()/1000-a.dataset.t)/3600;
- a.querySelector('small').append(h<1?' (baru saja)':h<24?` (${h|0} jam lalu)`:` (${h/24|0} hari lalu)`);
- const sh=document.createElement('button');sh.textContent='Bagikan';
- sh.onclick=async()=>{try{if(navigator.share)await navigator.share({url:u,title:a.querySelector('h3').textContent});else{await navigator.clipboard.writeText(u);sh.textContent='Link disalin'}}catch(e){}};
- a.querySelector('footer').append(sh);
- const pv=document.createElement('button');pv.textContent='Intip';pv.onclick=()=>a.querySelector('.cover').click();a.querySelector('footer').append(pv);
- a.querySelector('h3 a').addEventListener('click',()=>{mark(u);show()});
- a.querySelector('.cover').onclick=()=>{
-  const d=id('dlg'),x=document.createElement('button');x.textContent='Tutup';x.onclick=()=>d.close();
-  d.replaceChildren(...['.cover','small','h3','p'].map(q=>a.querySelector(q).cloneNode(true)),Object.assign(a.querySelector('h3 a').cloneNode(),{textContent:'Baca di sumber asli'}),document.createElement('br'),x);
-  mark(u);d.showModal();show();
- };
-});
-$('.kw').forEach(b=>b.onclick=()=>{view='home';topic='Semua';id('src').value='';id('q').value=b.textContent;limit=24;show();scrollTo(0,0)});
-id('more').onclick=()=>{limit+=24;show()};
-id('unread').onclick=()=>{onlyNew=!onlyNew;show()};
-id('layout').textContent='Tampilan kartu';
-id('layout').onclick=()=>{const t=$('main')[0].classList.toggle('term');id('layout').textContent=t?'Tampilan kartu':'Tampilan terminal';document.querySelector('.thead').hidden=!t};
-const viewShow=show;
-show=()=>{viewShow();document.querySelector('.thead').hidden=!$('main')[0].classList.contains('term')||$('main')[0].hidden};
-const tick=()=>id('clocks').innerHTML=[['SF','America/Los_Angeles'],['LON','Europe/London'],['BJ','Asia/Shanghai'],['WIB','Asia/Jakarta']]
- .map(([n,z])=>`<span>${n}<b>${new Date().toLocaleTimeString('en-GB',{timeZone:z})}</b></span>`).join('');
-tick();setInterval(tick,1000);
-const widget=(name,cfg)=>{
- const box=document.createElement('div'),sc=document.createElement('script');
- box.className='widget tradingview-widget-container';
- box.innerHTML='<div class="tradingview-widget-container__widget"></div><a href="https://www.tradingview.com/" target="_blank" rel="noopener">Data pasar oleh TradingView</a>';
- sc.src=`https://s3.tradingview.com/external-embedding/embed-widget-${name}.js`;sc.async=true;
- const light=document.documentElement.dataset.t==='light';
- sc.textContent=JSON.stringify({colorTheme:light?'light':'dark',locale:'id',width:'100%',...cfg});
- box.append(sc);id('market').append(box);
-};
-const sym=(t,l)=>({s:t,d:l});
-const loadMarket=()=>{
- widget('market-overview',{height:520,showChart:true,tabs:[
-  {title:'Kripto',symbols:[sym('BINANCE:BTCUSDT','Bitcoin'),sym('BINANCE:ETHUSDT','Ethereum'),sym('BINANCE:SOLUSDT','Solana')]},
-  {title:'Saham AI',symbols:[sym('NASDAQ:NVDA','Nvidia'),sym('NASDAQ:MSFT','Microsoft'),sym('NASDAQ:GOOGL','Alphabet'),sym('NASDAQ:META','Meta'),sym('NASDAQ:AMD','AMD')]},
-  {title:'Forex & emas',symbols:[sym('FX:EURUSD','EUR/USD'),sym('FX:USDJPY','USD/JPY'),sym('FX_IDC:USDIDR','USD/IDR'),sym('OANDA:XAUUSD','Emas')]}]});
- widget('stock-heatmap',{height:500,dataSource:'SPX500',blockSize:'market_cap_basic',blockColor:'change',grouping:'sector'});
- widget('crypto-coins-heatmap',{height:500,dataSource:'Crypto',blockSize:'market_cap_calc',blockColor:'change'});
- widget('events',{height:500,importanceFilter:'0,1',countryFilter:'us,eu,gb,jp,cn,id'});
-};
-const pages=show;
-show=()=>{
- pages();
- const extra=view==='macro'||view==='market';
- id('macro').hidden=view!=='macro';id('market').hidden=view!=='market';
- document.querySelector('.cols').classList.toggle('wide',extra);
- $('.stats,.tick').forEach(e=>e.hidden=extra);
- if(view==='macro'&&!id('macro').firstChild)id('macro').innerHTML='<p><a href="https://otosakaayuu.github.io/Macro-Correlation/" target="_blank" rel="noopener">Buka MacroBoard layar penuh</a></p><iframe title="MacroBoard" src="https://otosakaayuu.github.io/Macro-Correlation/"></iframe>';
- if(view==='market'&&!id('market').firstChild)loadMarket();
- history.replaceState(null,'',view==='home'?location.pathname:'#'+view);
-};
-const route=()=>{view=['macro','market','digest','trend','saved'].includes(location.hash.slice(1))?location.hash.slice(1):'home';show()};
-addEventListener('hashchange',route);
-id('theme').onclick=()=>{const r=document.documentElement,d=r.dataset.t?r.dataset.t==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.t=d?'light':'dark';put('theme',r.dataset.t)};
-addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==id('q')){e.preventDefault();id('q').focus()}});
-show();
-route();
+function show(){
+ const v=['brief','market','macro'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
+ $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
+ $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+ if(done[v])return;done[v]=1;
+ if(v==='today')tv('agenda','events',{importanceFilter:'0,1',countryFilter:'us,eu,gb,jp,cn,id'},520);
+ if(v==='market'){
+  tv('heat','crypto-coins-heatmap',{dataSource:'Crypto',blockSize:'market_cap_calc',blockColor:'change'},560);
+  tv('heat','stock-heatmap',{dataSource:'SPX500',blockSize:'market_cap_basic',blockColor:'change',grouping:'sector'},560);
+  tv('heat','market-overview',{tabs:[{title:'Forex & komoditas',symbols:['FX_IDC:USDIDR','FX:EURUSD','FX:USDJPY','OANDA:XAUUSD','TVC:UKOIL'].map(s=>({s}))},{title:'Saham AI',symbols:['NASDAQ:NVDA','NASDAQ:MSFT','NASDAQ:GOOGL','NASDAQ:META','NASDAQ:AMD'].map(s=>({s}))}]},520);
+ }
+ if(v==='macro')id('macro').innerHTML='<p><a href="https://otosakaayuu.github.io/Macro-Correlation/" target="_blank" rel="noopener">Buka MacroBoard layar penuh</a></p><iframe title="MacroBoard" src="https://otosakaayuu.github.io/Macro-Correlation/"></iframe>';
+}
+async function prices(){
+ try{
+  const r=await fetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana,pax-gold&sparkline=true');
+  if(!r.ok)throw 0;
+  id('nums').innerHTML=(await r.json()).map(c=>{
+   const p=c.sparkline_in_7d.price,lo=Math.min(...p),span=Math.max(...p)-lo||1,ch=c.price_change_percentage_24h||0;
+   const pts=p.map((y,i)=>`${i/(p.length-1)*100},${32-(y-lo)/span*30}`).join(' ');
+   return `<div class="${ch<0?'down':'up'}"><small>${c.name}, 24 jam</small><strong>$${c.current_price.toLocaleString('en-US')}</strong>${ch.toFixed(2)}%<svg viewBox="0 0 100 34" preserveAspectRatio="none"><polyline vector-effect="non-scaling-stroke" points="${pts}"/></svg><small>Grafik 7 hari, CoinGecko</small></div>`}).join('');
+ }catch(e){id('nums').innerHTML='<small>Harga belum bisa dimuat. Coba muat ulang sebentar lagi.</small>'}
+}
+function filter(){
+ const k=id('q').value.toLowerCase();
+ $('[data-cat]').forEach(s=>{let n=0;s.querySelectorAll('article').forEach(x=>{x.hidden=!x.textContent.toLowerCase().includes(k);if(!x.hidden)n++});s.hidden=!n||(cat&&s.dataset.cat!==cat)});
+ $('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===cat));
+}
+$('[data-v]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.v;scrollTo(0,0)});
+$('[data-c]').forEach(b=>b.onclick=()=>{cat=b.dataset.c;filter()});
+id('q').oninput=filter;
+id('theme').onclick=()=>{try{localStorage.setItem('light',get()==='1'?'0':'1')}catch(e){}location.reload()};
+onhashchange=show;show();filter();prices();setInterval(prices,120000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>"""
 
@@ -323,46 +229,32 @@ def stats(items):
     out = "".join(f"<div><small>{k}</small><b>{html.escape(v)}</b></div>" for k, v in boxes)
     return out + (f"<div><small>Kabar model terakhir</small>{link(model)}</div>" if model else "")
 
-def render(items, failed):
-    stamp = f"{datetime.now(WIB):%d/%m/%Y %H:%M}" + (f" (gagal: {', '.join(failed)})" if failed else "")
-    parts = {
-        "TIME": stamp,
-        "SRC": '<option value="">Semua sumber</option>' + "".join(f"<option>{html.escape(s)}</option>" for s in FEEDS),
-        "TOPICS": "".join(f"<button>{html.escape(t)}</button>" for t in ["Semua", *TOPICS, "Lainnya"]),
-        "CARDS": "".join(card(i) for i in items),
-        "DIGEST": digest(items),
-        "TREND": trends(items),
-        "SIDE": side(items),
-        "STATS": stats(items),
-        "TICK": " ".join(link(i) for i in items[:8]),
-    }
-    return re.sub(r"@@(\w+)@@", lambda m: parts[m[1]], PAGE)
-
 def main():
-    items, failed = [], []
-    for name, url in FEEDS.items():
-        try:
-            got = fetch(name, url)
-            if not got:
-                raise ValueError("kosong")
-            items += got[:15] if name == "arXiv" else got
-        except Exception as ex:
-            print(f"{name}: {ex}", file=sys.stderr)
-            failed.append(name)
-    if not items:
+    data, failed = {}, []
+    for cat, feeds in CATS.items():
+        data[cat] = []
+        for name, url in feeds.items():
+            try:
+                got = fetch(name, url)
+                if not got:
+                    raise ValueError("kosong")
+                data[cat] += got[:15]
+            except Exception as ex:
+                print(f"{name}: {ex}", file=sys.stderr)
+                failed.append(name)
+        data[cat].sort(reverse=True)
+    if not any(data.values()):
         sys.exit("Semua feed gagal; situs lama dibiarkan.")
-    items.sort(reverse=True)
     out = Path("public")
     out.mkdir(exist_ok=True)
-    (out / "index.html").write_text(render(items[:200], failed), encoding="utf-8")
+    (out / "index.html").write_text(render(data, failed), encoding="utf-8")
     (out / "sw.js").write_text(SW)
     for n in (192, 512):
         (out / f"icon-{n}.png").write_bytes(png(n))
-    (out / "manifest.json").write_text(json.dumps({
-        "name": "Arus AI", "short_name": "Arus AI", "start_url": "./", "display": "standalone",
-        "background_color": "#2b2fd4", "theme_color": "#2b2fd4",
+    (out / "manifest.json").write_text(json.dumps({"name": "Arus", "short_name": "Arus", "start_url": "./", "display": "standalone",
+        "background_color": "#090d13", "theme_color": "#090d13",
         "icons": [{"src": f"icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in (192, 512)]}))
-    print(f"{len(items[:200])} berita ditulis")
+    print("situs ditulis")
 
 if __name__ == "__main__":
     main()
