@@ -29,7 +29,7 @@ Live panels are fetched by the visitor's browser.
 3. Open **Actions**, choose **Update situs**, then **Run workflow**.
 
 ## Data sources
-Publisher RSS feeds (BBC, Al Jazeera, The Guardian, NYT, NPR, DW, CNBC, Federal Reserve, ECB and more), FRED, Yahoo Finance, Hyperliquid, Kalshi, Polymarket, Binance, OKX, Bybit, Coinbase, DexScreener, DefiLlama, CoinGecko, mempool.space, alternative.me and world-atlas. The full list with links is in the site footer.
+Publisher RSS feeds (BBC, Al Jazeera, The Guardian, NYT, NPR, DW, CNBC, Federal Reserve, ECB and more), FRED, Yahoo Finance, Hyperliquid, Kalshi, Polymarket, Binance, OKX, Bybit, Coinbase, DexScreener, DefiLlama, CoinGecko, mempool.space, alternative.me and world-atlas.
 
 ## Limits
 - News tone, topic notes, asset bias and market regime are simple rules, not forecasts.

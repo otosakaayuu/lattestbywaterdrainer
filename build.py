@@ -473,7 +473,7 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 <div class="box"><h3>US Treasury yield curve</h3><div id="curve"></div></div><div class="box"><h3>Bitcoin vs US M2 money supply</h3><div id="bm"></div></div>
 <div class="box scroll"><h3>Indicators. Select a row to isolate its effect.</h3><table class="scr" id="ind"></table></div></div>
 <div data-page="outlook">@@FULL@@<div class="grid"><div class="box" id="fng">Loading Fear and Greed…</div><div class="box" id="etf"></div></div><h2>On-chain and market structure</h2><div class="tiles" id="chain"></div><div class="grid"><div class="box" id="stable"></div><div class="box" id="tvl"></div></div><h2>Upcoming catalysts</h2><div id="cal" class="grid"></div></div>
-<footer class="srcs"><h2>Sources</h2><div>@@SOURCES@@</div><small>Headlines link to their publishers. Data may be delayed or incomplete. Not investment advice. Built by otosakayuu.</small></footer></main>
+</main>
 <script>
 const $=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x),done={};
 let cat='';
@@ -491,11 +491,15 @@ function card(name,price,ch,p,note){
  return `<div class="${ch<0?'down':'up'}"><small>${name}</small><strong>${n(price)}</strong>${pc(ch)}<svg viewBox="0 0 100 34" preserveAspectRatio="none"><polyline vector-effect="non-scaling-stroke" points="${pts}"/></svg><small>${note}</small></div>`;
 }
 async function prices(){
- const out=IDX.map(x=>card(x[0],x[1],x[2],x[3],'At last update, Yahoo Finance'));
- for(const c of ['BTC'])try{
+ const out=IDX.map(x=>card(x[0],x[1],x[2],x[3],''));
+ for(const c of ['BTC','ETH'])try{
   const [t,k]=await Promise.all([J(`${BN}ticker/24hr?symbol=${c}USDT`),J(`${BN}klines?symbol=${c}USDT&interval=1h&limit=48`)]);
-  out.push(card(c,t.lastPrice,+t.priceChangePercent,k.map(x=>+x[4]),'Live, Binance'));
+  out.push(card(c,t.lastPrice,+t.priceChangePercent,k.map(x=>+x[4]),''));
  }catch(e){out.push(`<div><small>${c}</small><br>Unavailable</div>`)}
+ try{
+  const k=await J('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin:'HYPE',interval:'1h',startTime:Date.now()-1728e5,endTime:Date.now()}})}),p=k.map(x=>+x.c);
+  out.push(card('HYPE',p.at(-1),(p.at(-1)/p[Math.max(0,p.length-25)]-1)*100,p,''));
+ }catch(e){out.push('<div><small>HYPE</small><br>Unavailable</div>')}
  id('nums').innerHTML=out.join('');
 }
 async function cex(){
@@ -962,20 +966,19 @@ async function sentiment(){
   id('etf').innerHTML=`<h3>Spot Bitcoin ETF trading value</h3><strong>$${big(tot.at(-1))}</strong> <small>latest session, ${names.length} funds</small><div class="cols30">${tot.map(v=>`<i style="height:${v/mx*100}%" title="$${big(v)}"></i>`).join('')}</div><small>Turnover over ${days} sessions from Yahoo Finance. This is trading activity, not net inflows.</small>`}
  else id('etf').textContent='ETF data is unavailable.';
  try{const d=(await J('https://api.alternative.me/fng/?limit=30')).data,v=+d[0].value;
-  id('fng').innerHTML=`<h3>Crypto Fear and Greed</h3><strong>${v}</strong> <b>${esc(d[0].value_classification)}</b><div class="fg"><i style="left:${v}%"></i></div><small>Yesterday ${d[1].value} · last week ${d[7].value} · last month ${d.at(-1).value}</small><div class="cols30">${d.slice().reverse().map(x=>`<i style="height:${x.value}%;background:hsl(${x.value*1.2} 65% 45%)" title="${x.value}"></i>`).join('')}</div><small>Source: alternative.me</small>`}
+  id('fng').innerHTML=`<h3>Crypto Fear and Greed</h3><strong>${v}</strong> <b>${esc(d[0].value_classification)}</b><div class="fg"><i style="left:${v}%"></i></div><small>Yesterday ${d[1].value} · last week ${d[7].value} · last month ${d.at(-1).value}</small><div class="cols30">${d.slice().reverse().map(x=>`<i style="height:${x.value}%;background:hsl(${x.value*1.2} 65% 45%)" title="${x.value}"></i>`).join('')}</div>`}
  catch(e){id('fng').textContent='Fear and Greed is unavailable.'}
 }
 const area=(a,l)=>`<h3>${l}</h3><strong class="bigv">$${big(a.at(-1))}</strong> ${pc((a.at(-1)/a.at(-31)-1)*100)} <small>30 days</small><svg class="ln" viewBox="0 0 600 120"><path style="stroke:var(--a)" d="${path(a.slice(-180),600,120)}"/></svg>`;
 async function chain(){
- J('https://stablecoins.llama.fi/stablecoincharts/all').then(d=>id('stable').innerHTML=area(d.map(x=>+x.totalCirculatingUSD.peggedUSD),'Stablecoin supply')+'<small>Source: DefiLlama</small>').catch(()=>id('stable').textContent='Stablecoin data is unavailable.');
- J('https://api.llama.fi/v2/historicalChainTvl').then(d=>id('tvl').innerHTML=area(d.map(x=>x.tvl),'DeFi total value locked')+'<small>Source: DefiLlama</small>').catch(()=>id('tvl').textContent='TVL data is unavailable.');
+ J('https://stablecoins.llama.fi/stablecoincharts/all').then(d=>id('stable').innerHTML=area(d.map(x=>+x.totalCirculatingUSD.peggedUSD),'Stablecoin supply')+'').catch(()=>id('stable').textContent='Stablecoin data is unavailable.');
+ J('https://api.llama.fi/v2/historicalChainTvl').then(d=>id('tvl').innerHTML=area(d.map(x=>x.tvl),'DeFi total value locked')+'').catch(()=>id('tvl').textContent='TVL data is unavailable.');
  const t=(k,v,s)=>`<div><small>${k}</small><b>${v}</b><span>${s}</span></div>`;
  const [g,f,h]=await Promise.allSettled([J('https://api.coingecko.com/api/v3/global'),J('https://mempool.space/api/v1/fees/recommended'),J('https://mempool.space/api/v1/mining/hashrate/1m')]);
  const c=g.value?.data;
  id('chain').innerHTML=(c?t('Crypto market cap','$'+big(c.total_market_cap.usd),pc(c.market_cap_change_percentage_24h_usd))+t('BTC dominance',c.market_cap_percentage.btc.toFixed(1)+'%','CoinGecko'):'')+(f.value?t('Bitcoin fee',f.value.fastestFee+' sat/vB','mempool.space'):'')+(h.value?t('Hashrate',(h.value.currentHashrate/1e18).toFixed(0)+' EH/s','mempool.space'):'');
 }
 world();sentiment();chain();
-for(const [q,t] of [['#nums','Live · Binance (BTC). Others: Yahoo Finance, at last update'],['.dash .lead','Publisher RSS feeds'],['.dash section:last-child','Federal Reserve and official release calendars'],['#world','Publisher headlines · Natural Earth'],['#hs','Live · Hyperliquid'],['#tm','Live · Hyperliquid'],['#lines','Live · Hyperliquid'],['#moves','Kalshi and Polymarket, at last update'],['#pm','Kalshi and Polymarket'],['#big','Yahoo Finance, at last update'],['#scr','Yahoo Finance, at last update'],['#cex','Live · Binance, OKX, Bybit, Coinbase'],['#hl','Live · Hyperliquid'],['#dex','Live · DexScreener'],['#flow','FRED · MacroBoard weight table'],['#curve','FRED (US Treasury series)'],['#bm','FRED M2SL · Yahoo Finance BTC-USD'],['#ind','FRED, at last update'],['#fng','alternative.me'],['#etf','Yahoo Finance'],['#chain','Live · CoinGecko, mempool.space'],['#stable','Live · DefiLlama'],['#tvl','Live · DefiLlama'],['#cal','Federal Reserve and official release calendars']]){const el=document.querySelector(q);if(el)el.dataset.src=t}
 if('IntersectionObserver' in window){const io=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.05});$('.box,.ch').forEach(x=>{x.classList.add('rv');io.observe(x)})}
 function show(){
  const v=['market','macro','outlook'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
