@@ -312,8 +312,208 @@ def btc_m2():
         print("btc_m2:", ex, file=sys.stderr)
         return "null"
 
+# ---------- Briefing makro AS (konsep macro_report) ----------
+def fred_rows(sid):
+    start = (datetime.now(WIB) - timedelta(days=4 * 365)).strftime("%Y-%m-%d")
+    r = requests.get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={start}", timeout=30)
+    r.raise_for_status()
+    rows = []
+    for line in r.text.strip().split("\n")[1:]:
+        d, v = line.split(",")[:2]
+        if v.strip() not in ("", "."):
+            rows.append((d, float(v)))
+    if not rows:
+        raise ValueError(f"{sid} kosong")
+    return rows
+
+def asof(rows, date):
+    v = None
+    for d, x in rows:
+        if d > date:
+            break
+        v = x
+    return v
+
+def yoy(rows):
+    m = {d[:7]: v for d, v in rows}
+    return [(d, (v / m[f"{int(d[:4]) - 1}{d[4:7]}"] - 1) * 100) for d, v in rows if f"{int(d[:4]) - 1}{d[4:7]}" in m]
+
+def chart_data(title, series, zero=False):
+    cut = (datetime.now(WIB) - timedelta(days=2 * 365)).strftime("%Y-%m-%d")
+    out = []
+    for name, rows in series:
+        rows = [r for r in rows if r[0] >= cut]
+        step = max(1, len(rows) // 120)
+        out.append({"name": name, "pts": [[d, round(v, 3)] for d, v in rows[::-1][::step][::-1]]})
+    return {"title": title, "series": out, "zero": zero}
+
+def rates():
+    ff, y2, y10, m3 = (fred_rows(s) for s in ("DFF", "DGS2", "DGS10", "DGS3MO"))
+    spread = lambda a, b: [(d, v - asof(b, d)) for d, v in a if asof(b, d) is not None]
+    s3, s2 = spread(y10, m3), spread(y10, y2)
+    normal = s3[-1][1] > 0
+    text = [f"Suku bunga Fed {ff[-1][1]:.2f}%. Yield 2 tahun {y2[-1][1]:.2f}% dan 10 tahun {y10[-1][1]:.2f}%. Selisih 10 tahun dikurangi 3 bulan {s3[-1][1]:+.2f} poin, dikurangi 2 tahun {s2[-1][1]:+.2f} poin.",
+            "Kurva tidak terbalik, jadi dari bentuk kurva belum ada tanda resesi." if normal else "Kurva terbalik (bunga jangka pendek lebih tinggi). Secara historis ini sering muncul sebelum resesi.",
+            "Yield 2 tahun di atas suku bunga Fed: pasar memperkirakan bunga naik atau bertahan tinggi lebih lama." if y2[-1][1] > ff[-1][1] else "Yield 2 tahun di bawah suku bunga Fed: pasar memperkirakan bunga akan turun."]
+    return {"name": "Suku bunga dan kurva yield", "tone": "sup" if normal else "cau", "label": "Kurva normal" if normal else "Kurva terbalik",
+            "num": f"10Y−3M {s3[-1][1]:+.2f} poin", "sub": f"Fed funds {ff[-1][1]:.2f}%, 2Y {y2[-1][1]:.2f}%, 10Y {y10[-1][1]:.2f}%", "text": text, "date": y10[-1][0],
+            "charts": [chart_data("Suku bunga (%)", [("Fed funds", ff), ("2 tahun", y2), ("10 tahun", y10)]), chart_data("Selisih kurva (poin)", [("10Y−3M", s3), ("10Y−2Y", s2)], True)]}
+
+def liquidity():
+    # satuan FRED: WALCL, WDTGAL, WSHOSHO = juta $; RRPONTSYD = miliar $
+    walcl, tga, rrp = (fred_rows(s) for s in ("WALCL", "WDTGAL", "RRPONTSYD"))
+    net, tgab, rrpb = [], [], []
+    for d, v in walcl:
+        t, x = asof(tga, d), asof(rrp, d)
+        if t is None or x is None:
+            continue
+        net.append((d, v / 1000 - t / 1000 - x))
+        tgab.append((d, t / 1000))
+        rrpb.append((d, x))
+    ch = net[-1][1] - net[-5][1]
+    tone, label = ("sup", "Bertambah") if ch > 50 else ("cau", "Berkurang") if ch < -50 else ("neu", "Datar")
+    text = [f"Likuiditas bersih (neraca Fed − kas pemerintah − reverse repo) sekitar {net[-1][1] / 1000:.2f} trillion $, berubah {ch:+,.0f} billion $ dalam 4 minggu. Kalau naik, uang di pasar bertambah dan biasanya membantu saham dan kripto. Ini hanya satu faktor.",
+            f"Kas pemerintah di The Fed (TGA) {tgab[-1][1]:,.0f} billion $, berubah {tgab[-1][1] - tgab[-5][1]:+,.0f} dalam 4 minggu. TGA naik berarti uang tersedot dari pasar.",
+            f"Dana parkir semalam (reverse repo) {rrpb[-1][1]:,.0f} billion $."]
+    try:
+        so, ef = fred_rows("SOFR"), fred_rows("EFFR")
+        d, v = so[-1]
+        text.append(f"SOFR dikurangi EFFR {(v - asof(ef, d)) * 100:+.0f} bp. Kalau melebar di atas sekitar 10 bp, ada tanda tekanan di pasar pendanaan.")
+    except Exception as ex:
+        print("sofr:", ex, file=sys.stderr)
+    try:
+        text.append(f"Obligasi yang dipegang The Fed (SOMA) {fred_rows('WSHOSHO')[-1][1] / 1e6:.2f} trillion $.")
+    except Exception as ex:
+        print("soma:", ex, file=sys.stderr)
+    try:
+        r = requests.get("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny", timeout=30,
+                         params={"sort": "-record_date", "page[size]": 260, "fields": "record_date,tot_pub_debt_out_amt"})
+        r.raise_for_status()
+        debt = [float(x["tot_pub_debt_out_amt"]) / 1e12 for x in r.json()["data"]]
+        text.append(f"Utang pemerintah AS {debt[0]:.2f} trillion $, berubah {debt[0] - debt[-1]:+.2f} trillion dalam sekitar setahun.")
+    except Exception as ex:
+        print("debt:", ex, file=sys.stderr)
+    return {"name": "Likuiditas dolar", "tone": tone, "label": label, "num": f"{ch:+,.0f} billion $ / 4 minggu", "sub": f"Likuiditas bersih {net[-1][1] / 1000:.2f} trillion $",
+            "text": text, "date": net[-1][0], "charts": [chart_data("Likuiditas bersih (billion $)", [("Likuiditas bersih", net)]), chart_data("TGA dan reverse repo (billion $)", [("TGA", tgab), ("Reverse repo", rrpb)])]}
+
+def inflation():
+    pce, core, cpi = (yoy(fred_rows(s)) for s in ("PCEPILFE", "CPILFESL", "CPIAUCSL"))
+    now, ago = pce[-1][1], pce[-4][1]
+    trend = "naik" if now - ago > 0.05 else "turun" if ago - now > 0.05 else "datar"
+    tone, label = ("cau", "Tinggi") if now > 3 else ("sup", "Terkendali") if now <= 2.5 else ("neu", "Di atas target")
+    text = [f"Inflasi inti PCE (ukuran favorit The Fed) {now:.1f}% per tahun, 3 bulan sebelumnya {ago:.1f}%, tren {trend}. Inflasi inti CPI {core[-1][1]:.1f}%, CPI keseluruhan {cpi[-1][1]:.1f}%. Target The Fed 2%.",
+            "Inflasi yang masih jauh di atas target membuat The Fed enggan menurunkan bunga, dan itu menahan aset berisiko." if now > 2.5 else "Inflasi sudah dekat target, jadi The Fed punya ruang lebih besar untuk menurunkan bunga."]
+    charts = [chart_data("Inflasi tahunan (%)", [("Core PCE", pce), ("Core CPI", core), ("CPI", cpi)])]
+    try:
+        be = fred_rows("T5YIE")
+        text.append(f"Perkiraan inflasi 5 tahun menurut harga obligasi (breakeven) {be[-1][1]:.2f}%.")
+        charts.append(chart_data("Ekspektasi inflasi 5 tahun (%)", [("Breakeven 5Y", be)]))
+    except Exception as ex:
+        print("t5yie:", ex, file=sys.stderr)
+    return {"name": "Inflasi", "tone": tone, "label": label, "num": f"Core PCE {now:.1f}%", "sub": f"Core CPI {core[-1][1]:.1f}%, tren core PCE {trend}", "text": text, "date": pce[-1][0], "charts": charts}
+
+def labor():
+    un, sahm, pay, claims = (fred_rows(s) for s in ("UNRATE", "SAHMREALTIME", "PAYEMS", "ICSA"))
+    avg3 = [(pay[i][0], (pay[i][1] - pay[i - 3][1]) / 3) for i in range(3, len(pay))]
+    s, p = sahm[-1][1], avg3[-1][1]
+    tone, label = ("cau", "Melemah") if s >= 0.5 or p < 0 else ("sup", "Solid") if s < 0.3 else ("neu", "Melambat")
+    text = [f"Tingkat pengangguran {un[-1][1]:.1f}%. Indikator Sahm {s:+.2f} poin; kalau mencapai 0,5 atau lebih, biasanya resesi sudah dimulai.",
+            f"Rata-rata tambahan lapangan kerja 3 bulan terakhir {p:,.0f} ribu per bulan. Klaim pengangguran baru (rata-rata 4 minggu) {sum(v for _, v in claims[-4:]) / 4:,.0f} per minggu."]
+    return {"name": "Tenaga kerja", "tone": tone, "label": label, "num": f"Pengangguran {un[-1][1]:.1f}%", "sub": f"Indikator Sahm {s:+.2f}", "text": text, "date": un[-1][0],
+            "charts": [chart_data("Tingkat pengangguran (%)", [("Pengangguran", un)]), chart_data("Payroll, rata-rata 3 bulan (ribu)", [("Payroll", avg3)], True), chart_data("Klaim awal pengangguran", [("Klaim", claims)])]}
+
+def risk():
+    vix, hy, nfci, usd = (fred_rows(s) for s in ("VIXCLS", "BAMLH0A0HYM2", "NFCI", "DTWEXBGS"))
+    v, h, f = vix[-1][1], hy[-1][1], nfci[-1][1]
+    tone, label = ("cau", "Tegang") if v > 25 or h > 6 or f > 0 else ("sup", "Santai") if v < 20 and h < 4.5 else ("neu", "Waspada")
+    q = (usd[-1][1] / usd[-64][1] - 1) * 100
+    text = [f"VIX (indeks ketakutan) {v:.1f}. Selisih bunga obligasi berisiko tinggi {h:.2f} poin. Indeks kondisi keuangan (NFCI) {f:+.2f}; di atas 0 berarti lebih ketat dari biasanya.",
+            {"sup": "Pasar santai. Baik untuk harga, tapi karena sudah optimis, pasar lebih mudah kaget kalau ada kabar buruk.", "cau": "Ada tanda tekanan. Aset berisiko biasanya lebih bergejolak.", "neu": "Belum tegang, tapi tidak sepenuhnya tenang."}[tone],
+            f"Dolar {q:+.1f}% dalam 3 bulan. Dolar yang menguat biasanya menekan aset global dan kripto."]
+    charts = [chart_data("VIX", [("VIX", vix)]), chart_data("Spread kredit high yield (poin)", [("HY spread", hy)]), chart_data("Dolar luas (indeks)", [("Dolar", usd)])]
+    try:
+        charts.append(chart_data("S&P 500", [("S&P 500", fred_rows("SP500"))]))
+    except Exception as ex:
+        print("sp500:", ex, file=sys.stderr)
+    return {"name": "Risiko dan kondisi keuangan", "tone": tone, "label": label, "num": f"VIX {v:.1f}", "sub": f"Spread HY {h:.2f} poin, NFCI {f:+.2f}", "text": text, "date": vix[-1][0], "charts": charts}
+
+# (nama, kode kontrak CFTC, dataset, kolom long, kolom short, kelompok)
+TFF = ("gpe5-46if", "lev_money_positions_long", "lev_money_positions_short", "Leveraged funds")
+DIS = ("72hh-3qpy", "m_money_positions_long_all", "m_money_positions_short_all", "Managed money")
+COT = [("Bitcoin (CME)", "133741", TFF), ("Ether (CME)", "146021", TFF), ("S&P 500 E-mini", "13874A", TFF), ("Nasdaq-100 mini", "209742", TFF),
+       ("US dollar index (DXY)", "098662", TFF), ("10-year Treasury note", "043602", TFF), ("Gold", "088691", DIS), ("WTI crude oil", "067651", DIS)]
+
+def cot():
+    out = []
+    for name, code, (ds, lk, sk, who) in COT:
+        try:
+            r = requests.get(f"https://publicreporting.cftc.gov/resource/{ds}.json", timeout=30,
+                             params={"cftc_contract_market_code": code, "$order": "report_date_as_yyyy_mm_dd DESC", "$limit": 157})
+            r.raise_for_status()
+            rows = [(x["report_date_as_yyyy_mm_dd"][:10], float(x[lk]) - float(x[sk]), float(x["open_interest_all"])) for x in r.json() if float(x.get("open_interest_all") or 0) > 0]
+            if len(rows) < 52:
+                raise ValueError(f"hanya {len(rows)} minggu")
+            pct = [n / oi * 100 for _, n, oi in rows]
+            rank = round(sum(p < pct[0] for p in pct[1:]) / len(pct[1:]) * 100)
+            if rank >= 75:
+                label = "Condong long" if pct[0] > 0 else "Short berkurang (masih net short)"
+            elif rank <= 25:
+                label = "Condong short" if pct[0] < 0 else "Long berkurang (masih net long)"
+            else:
+                label = "Netral"
+            out.append({"name": name, "who": who, "date": rows[0][0], "net": pct[0], "contracts": rows[0][1], "change": rows[0][1] - rows[1][1], "rank": rank, "label": label,
+                        "chart": chart_data(f"{name}: net posisi (% open interest)", [("Net % OI", [(d, n / oi * 100) for d, n, oi in rows[::-1]])], True)})
+        except Exception as ex:
+            print(f"cot {name}: {ex}", file=sys.stderr)
+    return out
+
+def macro_brief():
+    themes, missing, charts = [], [], []
+    for fn, title in ((rates, "Suku bunga"), (liquidity, "Likuiditas"), (inflation, "Inflasi"), (labor, "Tenaga kerja"), (risk, "Risiko")):
+        try:
+            themes.append(fn())
+        except Exception as ex:
+            print(f"brief {title}: {ex}", file=sys.stderr)
+            missing.append(title)
+    positions = cot()
+    if not themes and not positions:
+        return '<div class="box bf"><h2>Briefing makro AS</h2><p>Data makro tidak tersedia pada pembaruan ini.</p></div>', "[]"
+
+    def figure(c):
+        charts.append(c)
+        return f'<figure data-c="{len(charts) - 1}"><figcaption>{E(c["title"])}</figcaption><div class="leg"></div><div class="pl"></div></figure>'
+
+    pill = lambda tone, label: f'<span class="pill {tone}">{E(label)}</span>'
+    html_ = '<div class="bf"><h2>Briefing makro AS</h2>'
+    if themes:
+        count = {t: sum(x["tone"] == t for x in themes) for t in ("sup", "neu", "cau")}
+        lead = "Sinyal makro mendukung aset berisiko." if count["sup"] >= 4 else "Sinyal makro meminta kehati-hatian." if count["cau"] >= 3 else "Sinyal makro bercampur."
+        watch = [f'<li><b>{E(x["name"])}</b>: {E(x["sub"])}.</li>' for x in themes if x["tone"] == "cau"]
+        extreme = sorted((p for p in positions if p["rank"] >= 90 or p["rank"] <= 10), key=lambda p: -abs(p["rank"] - 50))[:2]
+        watch += [f'<li><b>Posisi {E(p["name"])}</b>: {E(p["label"].lower())}, lebih tinggi dari {p["rank"]}% minggu lain.</li>' for p in extreme]
+        html_ += (f'<small>Data FRED terbaru per {max(x["date"] for x in themes)}. Dibuat {datetime.now(WIB):%d/%m/%Y %H:%M} WIB.</small>'
+                  f'<div class="box lead"><p class="lede">{lead} Dari {len(themes)} tema, {count["sup"]} mendukung aset berisiko, {count["neu"]} netral, dan {count["cau"]} meminta kehati-hatian.</p>'
+                  + (f'<b>Yang perlu dicermati</b><ul>{"".join(watch)}</ul>' if watch else "") + "</div>"
+                  + '<div class="box">' + "".join(f'<div class="th"><b>{E(x["name"])}</b>{pill(x["tone"], x["label"])}<span>{E(x["num"])}</span><small>{E(x["sub"])}</small></div>' for x in themes) + "</div>")
+    if missing:
+        html_ += f'<p><small>Tema yang datanya gagal diambil: {", ".join(missing)}.</small></p>'
+    for x in themes:
+        html_ += (f'<h3>{E(x["name"])}</h3><div class="bf-cols"><div>{"".join(figure(c) for c in x["charts"])}</div>'
+                  f'<div class="box read"><b>Apa artinya</b>{"".join(f"<p>{E(t)}</p>" for t in x["text"])}</div></div>')
+    if positions:
+        rows = "".join(f'<tr><td><b>{E(p["name"])}</b><br><small>{p["who"]}</small></td><td>{E(p["label"])}</td><td>{p["net"]:+.1f}%</td><td>{p["rank"]}</td><td>{p["change"]:+,.0f}</td></tr>' for p in positions)
+        html_ += (f'<h3>Posisi pasar: siapa yang sudah menumpuk posisi</h3><small>CFTC Commitments of Traders, data per {max(p["date"] for p in positions)}. Persentil dihitung dari 3 tahun terakhir.</small>'
+                  f'<div class="box scroll"><table><tr><th>Pasar</th><th>Posisi</th><th>Net % OI</th><th>Persentil</th><th>Ubah seminggu (kontrak)</th></tr>{rows}</table>'
+                  '<p><b>Apa artinya:</b> persentil tinggi (mendekati 100) atau rendah (mendekati 0) berarti posisi sudah menumpuk ke satu arah, sehingga pembalikan bisa terasa tajam. Ini bukan sinyal arah. Short dana leverage di kripto dan indeks sering merupakan bagian dari transaksi lindung nilai (basis trade), jadi jangan dibaca sebagai taruhan turun murni.</p></div>'
+                  f'<div class="bf-grid">{"".join(figure(p["chart"]) for p in positions)}</div>')
+    else:
+        html_ += '<p><small>Data posisi CFTC tidak tersedia pada pembaruan ini.</small></p>'
+    html_ += ('<p><small>Sumber: FRED (St. Louis Fed), U.S. Treasury FiscalData, CFTC. Penilaian memakai aturan sederhana dari data, bukan ramalan dan bukan saran investasi. '
+              'Likuiditas bersih adalah hitungan umum, bukan angka resmi.</small></p></div>')
+    return html_, json.dumps(charts).replace("<", "\\u003c")
+
 def sources():
-    apis = [("Hyperliquid","https://hyperliquid.xyz"),("Yahoo Finance","https://finance.yahoo.com"),("FRED","https://fred.stlouisfed.org"),("Kalshi","https://kalshi.com"),("Polymarket","https://polymarket.com"),
+    apis = [("Hyperliquid","https://hyperliquid.xyz"),("Yahoo Finance","https://finance.yahoo.com"),("FRED","https://fred.stlouisfed.org"),("CFTC","https://publicreporting.cftc.gov"),("Treasury FiscalData","https://fiscaldata.treasury.gov"),("Kalshi","https://kalshi.com"),("Polymarket","https://polymarket.com"),
         ("Binance","https://www.binance.com"),("OKX","https://www.okx.com"),("Bybit","https://www.bybit.com"),("Coinbase","https://www.coinbase.com"),("DexScreener","https://dexscreener.com"),
         ("DefiLlama","https://defillama.com"),("CoinGecko","https://www.coingecko.com"),("mempool.space","https://mempool.space"),("alternative.me","https://alternative.me"),("world-atlas","https://github.com/topojson/world-atlas")]
     link_ = lambda n, u: f'<a href="{E(u)}" target="_blank" rel="noopener">{E(n)}</a>'
@@ -327,6 +527,7 @@ def render(data, failed):
     for v in data.values():
         v.sort(key=lambda i: (analyze(i)[1] is not None, i[0]), reverse=True)
     short, full = verdict(data)
+    brief, bfch = macro_brief()
     items = sorted((i for c, v in data.items() if c != "Indonesia" for i in v), reverse=True) or sorted((i for v in data.values() for i in v), reverse=True)
     groups = cluster([i for i in items if i[0] > time.time() - 2 * 86400] or items)
     groups.sort(key=lambda g: analyze(g[0])[1] is None)
@@ -343,7 +544,7 @@ def render(data, failed):
     chips = "".join(f'<button data-c="{E(c)}">{E(c)}</button>' for c in data)
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:200]) + "</section>" for c, v in data.items() if v)
     o = odds()
-    parts = {"DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
+    parts = {"BRIEF": brief, "BFCH": bfch, "DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
         "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "SOURCES": sources(), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} articles from {len({i[1] for i in lead})} sources", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
@@ -450,6 +651,15 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 .rv{opacity:0;transform:translateY(14px);transition:opacity .5s,transform .5s,border-color .2s} .rv.in{opacity:1;transform:none} .box.rv.in:hover{border-color:var(--a)}
 .tl{transition:filter .15s,transform .15s} .tl:hover{filter:brightness(1.3);z-index:2;transform:scale(1.02)} #lag{width:14rem;vertical-align:middle;accent-color:var(--a)}
 .srcs{border-top:1px solid var(--l);margin-top:2rem;padding:1rem 0 2rem} .srcs>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem;margin-bottom:1rem} .srcs b{display:block} .srcs a{display:inline-block;margin:0 .7rem .2rem 0;font-size:12px;color:var(--dim)}
+.bf .lede{font:600 1.35rem/1.35 'Source Serif 4',serif;color:var(--fg)} .th{display:grid;grid-template-columns:15rem 11rem 13rem 1fr;gap:.6rem;align-items:center;padding:.6rem 0;border-bottom:1px solid var(--l)} .th:last-child{border:0}
+.pill{font-weight:600;font-size:13px} .pill::before{content:"● "} .pill.sup{color:#2fbf71} .pill.neu{color:var(--dim)} .pill.cau{color:#f08a4b}
+.bf>h3{margin-top:1.5rem} .bf-cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:1rem;align-items:start} .bf .read{font-size:14px}
+.bf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(24rem,100%),1fr));gap:.8rem}
+.bf figure{margin:0 0 .8rem;background:var(--card);border:1px solid var(--l);border-radius:10px;padding:.7rem} .bf-grid figure{margin:0} .bf figcaption{font-weight:600;font-size:13px}
+.bf .leg{display:flex;flex-wrap:wrap;gap:.2rem 1rem;font-size:12px;color:var(--dim)} .bf .leg i,.bf .tip i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+.bf .pl{position:relative} .bf .pl svg{display:block;height:auto;touch-action:pan-y} .bf .pl text{fill:var(--dim);stroke:none;font:12px 'IBM Plex Sans',sans-serif} .bf .pl path{fill:none;stroke-width:1.8}
+.bf .tip{position:absolute;top:4px;background:var(--card);border:1px solid var(--l);border-radius:8px;padding:5px 8px;font-size:12px;pointer-events:none}
+@media(max-width:60rem){.bf-cols{grid-template-columns:minmax(0,1fr)}.th{grid-template-columns:1fr auto}.th>span:nth-of-type(2),.th>small{grid-column:1/-1}}
 @media(prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}}
 </style>
 <div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter by otosakayuu</small></div><div><small>@@DATE@@</small> <button id="theme">Light / dark</button></div></div>
@@ -468,7 +678,7 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 <div data-mk="scr"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
 <input id="sq" type="search" placeholder="Search the screener" aria-label="Search the screener"><div class="row" id="cls"></div><div class="box scroll"><table class="scr" id="scr"></table></div>
 <h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div><div class="box wide"><h3>Most active DEX pairs</h3><div id="dex"></div></div></div></div></div>
-<div data-page="macro"><h2>Where assets lean after the latest FRED data</h2>
+<div data-page="macro">@@BRIEF@@<h2>Where assets lean after the latest FRED data</h2>
 <div class="tiles" id="msum"></div><div class="mwrap"><div id="flow"></div><div class="box" id="why"></div></div>
 <div class="box"><h3>US Treasury yield curve</h3><div id="curve"></div></div><div class="box"><h3>Bitcoin vs US M2 money supply</h3><div id="bm"></div></div>
 <div class="box scroll"><h3>Indicators. Select a row to isolate its effect.</h3><table class="scr" id="ind"></table></div></div>
@@ -523,145 +733,26 @@ async function dex(){
  const pairs=res.flatMap(r=>r.value?.pairs||[]).filter(p=>p.liquidity?.usd>1e6).sort((a,b)=>b.volume.h24-a.volume.h24).slice(0,12);
  id('dex').innerHTML=table(['Pair','DEX / chain','Price USD','24h','Volume','Liquidity'],pairs.map(p=>[`<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.baseToken.symbol)}/${esc(p.quoteToken.symbol)}</a>`,esc(p.dexId+' / '+p.chainId),n(p.priceUsd),pc(p.priceChange?.h24||0),'$'+big(p.volume.h24),'$'+big(p.liquidity.usd)]));
 }
-const EV_FOMC = [
-  {date:'2026-01-28',time:'19:00',name:'FOMC Rate Decision',flag:'🇺🇸'},
-  {date:'2026-03-18',time:'18:00',name:'FOMC Rate Decision',flag:'🇺🇸',sep:true},
-  {date:'2026-04-29',time:'18:00',name:'FOMC Rate Decision',flag:'🇺🇸'},
-  {date:'2026-06-17',time:'18:00',name:'FOMC Rate Decision',flag:'🇺🇸',sep:true},
-  {date:'2026-07-29',time:'18:00',name:'FOMC Rate Decision',flag:'🇺🇸'},
-  {date:'2026-09-16',time:'18:00',name:'FOMC Rate Decision',flag:'🇺🇸',sep:true},
-  {date:'2026-10-28',time:'18:00',name:'FOMC Rate Decision',flag:'🇺🇸'},
-  {date:'2026-12-09',time:'19:00',name:'FOMC Rate Decision',flag:'🇺🇸',sep:true},
-  {date:'2027-01-27',time:'19:00',name:'FOMC Rate Decision',flag:'🇺🇸'},
-  {date:'2027-03-17',time:'18:00',name:'FOMC Rate Decision',flag:'🇺🇸',sep:true},
+// jadwal resmi 2027 (disusun 23 Des 2026; bisa berubah)
+function zoned(date,time,tz){const g=new Date(`${date}T${time}:00Z`);
+ const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(g).map(x=>[x.type,x.value]));
+ return new Date(g.getTime()*2-Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute))}
+const y27=d=>d.map((v,i)=>`2027-${String(i+1).padStart(2,'0')}-${String(v).padStart(2,'0')}`),md=l=>l.split(' ').map(x=>'2027-'+x),NY='America/New_York';
+const SCHED=[
+ ['FOMC Rate Decision','🇺🇸',NY,'14:00',md('01-27 03-17 04-28 06-09 07-28 09-15 11-17')],
+ ['ECB Rate Decision','🇪🇺','Europe/Berlin','14:15',md('02-04 03-18 04-29 06-10 07-22 09-09 10-28 12-16')],
+ ['BOE Rate Decision','🇬🇧','Europe/London','12:00',md('02-04 03-18 04-29 06-17 07-29 09-16 11-04 12-16')],
+ ['BOJ Rate Decision','🇯🇵','Asia/Tokyo','12:00',md('01-22 03-18 04-28 06-11 07-22 09-22 10-29 12-17')],
+ ['RBA Rate Decision','🇦🇺','Australia/Sydney','14:30',md('02-09 03-23 05-04 06-22 08-10 09-28 11-02 12-14')],
+ ['BOC Rate Decision','🇨🇦','America/Toronto','09:45',md('01-27 03-03 04-28 06-02 07-21 09-08 10-27 12-08')],
+ ['SNB Rate Decision','🇨🇭','Europe/Zurich','09:30',md('03-18 06-24 09-23 12-16')],
+ ['Nonfarm Payrolls (NFP)','🇺🇸',NY,'08:30',y27([8,5,5,2,7,4,2,6,3,8,5,3])],
+ ['US CPI (Inflation)','🇺🇸',NY,'08:30',y27([13,11,10,13,12,10,14,11,14,14,10,10])],
+ ['US PPI (Producer Prices)','🇺🇸',NY,'08:30',y27([14,12,12,14,13,11,15,10,10,15,12,15])],
+ ['US Retail Sales','🇺🇸',NY,'08:30',y27([15,17,16,16,14,16,16,16,16,15,16,15])],
+ ['US Core PCE (Fed favorite)','🇺🇸',NY,'08:30',y27([28,25,31,29,27,25,29,25,30,28,24,22])],
 ];
-const EV_ECB = [
-  {date:'2026-01-25',time:'13:15',name:'ECB Rate Decision',flag:'🇪🇺'},
-  {date:'2026-03-19',time:'13:15',name:'ECB Rate Decision',flag:'🇪🇺'},
-  {date:'2026-04-30',time:'12:15',name:'ECB Rate Decision',flag:'🇪🇺'},
-  {date:'2026-06-11',time:'12:15',name:'ECB Rate Decision',flag:'🇪🇺'},
-  {date:'2026-07-23',time:'12:15',name:'ECB Rate Decision',flag:'🇪🇺'},
-  {date:'2026-09-10',time:'12:15',name:'ECB Rate Decision',flag:'🇪🇺'},
-  {date:'2026-10-29',time:'13:15',name:'ECB Rate Decision',flag:'🇪🇺'},
-  {date:'2026-12-17',time:'13:15',name:'ECB Rate Decision',flag:'🇪🇺'},
-];
-const EV_BOE = [
-  {date:'2026-02-05',time:'12:00',name:'BOE Rate Decision',flag:'🇬🇧'},
-  {date:'2026-03-19',time:'12:00',name:'BOE Rate Decision',flag:'🇬🇧'},
-  {date:'2026-04-30',time:'11:00',name:'BOE Rate Decision',flag:'🇬🇧'},
-  {date:'2026-06-18',time:'11:00',name:'BOE Rate Decision',flag:'🇬🇧'},
-  {date:'2026-07-30',time:'11:00',name:'BOE Rate Decision',flag:'🇬🇧'},
-  {date:'2026-09-17',time:'11:00',name:'BOE Rate Decision',flag:'🇬🇧'},
-  {date:'2026-11-05',time:'12:00',name:'BOE Rate Decision',flag:'🇬🇧'},
-  {date:'2026-12-17',time:'12:00',name:'BOE Rate Decision',flag:'🇬🇧'},
-];
-const EV_SNB = [
-  {date:'2026-03-19',time:'08:30',name:'SNB Rate Decision',flag:'🇨🇭'},
-  {date:'2026-06-18',time:'07:30',name:'SNB Rate Decision',flag:'🇨🇭'},
-  {date:'2026-09-24',time:'07:30',name:'SNB Rate Decision',flag:'🇨🇭'},
-  {date:'2026-12-10',time:'08:30',name:'SNB Rate Decision',flag:'🇨🇭'},
-];
-const EV_BOJ = [
-  {date:'2026-01-23',time:'03:00',name:'BOJ Rate Decision',flag:'🇯🇵'},
-  {date:'2026-03-19',time:'03:00',name:'BOJ Rate Decision',flag:'🇯🇵'},
-  {date:'2026-04-28',time:'03:00',name:'BOJ Rate Decision',flag:'🇯🇵'},
-  {date:'2026-06-16',time:'03:00',name:'BOJ Rate Decision',flag:'🇯🇵'},
-  {date:'2026-07-31',time:'03:00',name:'BOJ Rate Decision',flag:'🇯🇵'},
-  {date:'2026-09-18',time:'03:00',name:'BOJ Rate Decision',flag:'🇯🇵'},
-  {date:'2026-10-30',time:'03:00',name:'BOJ Rate Decision',flag:'🇯🇵'},
-  {date:'2026-12-18',time:'03:00',name:'BOJ Rate Decision',flag:'🇯🇵'},
-];
-const EV_RBA = [
-  {date:'2026-02-03',time:'03:30',name:'RBA Rate Decision',flag:'🇦🇺'},
-  {date:'2026-03-17',time:'03:30',name:'RBA Rate Decision',flag:'🇦🇺'},
-  {date:'2026-05-05',time:'04:30',name:'RBA Rate Decision',flag:'🇦🇺'},
-  {date:'2026-06-16',time:'04:30',name:'RBA Rate Decision',flag:'🇦🇺'},
-  {date:'2026-08-11',time:'04:30',name:'RBA Rate Decision',flag:'🇦🇺'},
-  {date:'2026-09-29',time:'04:30',name:'RBA Rate Decision',flag:'🇦🇺'},
-  {date:'2026-11-03',time:'03:30',name:'RBA Rate Decision',flag:'🇦🇺'},
-  {date:'2026-12-08',time:'03:30',name:'RBA Rate Decision',flag:'🇦🇺'},
-];
-const EV_BOC = [
-  {date:'2026-01-28',time:'14:45',name:'BOC Rate Decision',flag:'🇨🇦'},
-  {date:'2026-03-18',time:'13:45',name:'BOC Rate Decision',flag:'🇨🇦'},
-  {date:'2026-04-29',time:'13:45',name:'BOC Rate Decision',flag:'🇨🇦'},
-  {date:'2026-06-10',time:'13:45',name:'BOC Rate Decision',flag:'🇨🇦'},
-  {date:'2026-07-15',time:'13:45',name:'BOC Rate Decision',flag:'🇨🇦'},
-  {date:'2026-09-02',time:'13:45',name:'BOC Rate Decision',flag:'🇨🇦'},
-  {date:'2026-10-28',time:'13:45',name:'BOC Rate Decision',flag:'🇨🇦'},
-  {date:'2026-12-09',time:'14:45',name:'BOC Rate Decision',flag:'🇨🇦'},
-];
-const EV_NFP = [
-  {date:'2026-01-09',time:'13:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-  {date:'2026-02-06',time:'13:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-  {date:'2026-03-06',time:'13:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-  {date:'2026-04-03',time:'12:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-  {date:'2026-05-08',time:'12:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-  {date:'2026-06-05',time:'12:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-  {date:'2026-07-02',time:'12:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-  {date:'2026-08-07',time:'12:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-  {date:'2026-09-04',time:'12:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-  {date:'2026-10-02',time:'12:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-  {date:'2026-11-06',time:'13:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-  {date:'2026-12-04',time:'13:30',name:'Nonfarm Payrolls (NFP)',flag:'🇺🇸'},
-];
-const EV_CPI = [
-  {date:'2026-01-13',time:'13:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-  {date:'2026-02-11',time:'13:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-  {date:'2026-03-11',time:'12:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-  {date:'2026-04-10',time:'12:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-  {date:'2026-05-12',time:'12:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-  {date:'2026-06-10',time:'12:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-  {date:'2026-07-14',time:'12:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-  {date:'2026-08-12',time:'12:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-  {date:'2026-09-11',time:'12:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-  {date:'2026-10-14',time:'12:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-  {date:'2026-11-10',time:'13:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-  {date:'2026-12-10',time:'13:30',name:'US CPI (Inflation)',flag:'🇺🇸'},
-];
-const EV_PPI = [
-  {date:'2026-01-14',time:'13:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-  {date:'2026-02-12',time:'13:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-  {date:'2026-03-12',time:'12:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-  {date:'2026-04-14',time:'12:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-  {date:'2026-05-13',time:'12:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-  {date:'2026-06-11',time:'12:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-  {date:'2026-07-15',time:'12:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-  {date:'2026-08-13',time:'12:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-  {date:'2026-09-10',time:'12:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-  {date:'2026-10-15',time:'12:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-  {date:'2026-11-13',time:'13:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-  {date:'2026-12-15',time:'13:30',name:'US PPI (Producer Prices)',flag:'🇺🇸'},
-];
-const EV_PCE = [
-  {date:'2026-01-29',time:'13:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-  {date:'2026-02-26',time:'13:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-  {date:'2026-03-27',time:'12:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-  {date:'2026-04-30',time:'12:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-  {date:'2026-05-28',time:'12:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-  {date:'2026-06-25',time:'12:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-  {date:'2026-07-30',time:'12:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-  {date:'2026-08-26',time:'12:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-  {date:'2026-09-30',time:'12:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-  {date:'2026-10-29',time:'12:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-  {date:'2026-11-25',time:'13:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-  {date:'2026-12-23',time:'13:30',name:'US Core PCE (Fed favorite)',flag:'🇺🇸'},
-];
-const EV_RETAIL = [
-  {date:'2026-01-15',time:'13:30',name:'US Retail Sales',flag:'🇺🇸'},
-  {date:'2026-02-17',time:'13:30',name:'US Retail Sales',flag:'🇺🇸'},
-  {date:'2026-03-16',time:'12:30',name:'US Retail Sales',flag:'🇺🇸'},
-  {date:'2026-04-16',time:'12:30',name:'US Retail Sales',flag:'🇺🇸'},
-  {date:'2026-05-14',time:'12:30',name:'US Retail Sales',flag:'🇺🇸'},
-  {date:'2026-06-17',time:'12:30',name:'US Retail Sales',flag:'🇺🇸'},
-  {date:'2026-07-16',time:'12:30',name:'US Retail Sales',flag:'🇺🇸'},
-  {date:'2026-08-14',time:'12:30',name:'US Retail Sales',flag:'🇺🇸'},
-  {date:'2026-09-16',time:'12:30',name:'US Retail Sales',flag:'🇺🇸'},
-  {date:'2026-10-15',time:'12:30',name:'US Retail Sales',flag:'🇺🇸'},
-  {date:'2026-11-17',time:'13:30',name:'US Retail Sales',flag:'🇺🇸'},
-  {date:'2026-12-16',time:'13:30',name:'US Retail Sales',flag:'🇺🇸'},
-];
-const ALL_SCHEDULED = [].concat(EV_FOMC,EV_ECB,EV_BOE,EV_SNB,EV_BOJ,EV_RBA,EV_BOC,EV_NFP,EV_CPI,EV_PPI,EV_PCE,EV_RETAIL);
+const ALL_SCHEDULED=SCHED.flatMap(([name,flag,tz,time,dates])=>dates.map(date=>({name,flag,d:zoned(date,time,tz),timed:true})));
 
 const REM_PRIORITY = ['Initial Jobless Claims','Nonfarm Payrolls (NFP)','US CPI (Inflation)',
   'FOMC Rate Decision','ECB Rate Decision','BOE Rate Decision','SNB Rate Decision',
@@ -696,11 +787,11 @@ function nextOptionsExpiry(fromUTCMidnight){
 
 function calendar(){
  const now=new Date(),t0=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
- const all=ALL_SCHEDULED.map(x=>({...x,d:new Date(`${x.date}T${x.time}:00Z`)}));
+ const all=[...ALL_SCHEDULED];
  all.push({name:'Initial Jobless Claims',flag:'🇺🇸',d:nextJoblessClaims(new Date(t0))},{name:'Options Expiry (monthly)',flag:'📈',d:nextOptionsExpiry(new Date(t0))});
  const up=all.filter(x=>x.d>=t0).sort((a,b)=>a.d-b.d).slice(0,6);
- const html=up.map(x=>`<div class="box"><small>${x.d.toLocaleDateString('en-GB',{timeZone:'UTC',dateStyle:'medium'})}</small><br><b>${x.flag} ${esc(x.name)}</b></div>`).join('');
- id('cal').innerHTML=html;id('agenda').innerHTML=up.map(x=>`<div class="ev"><b>${x.flag} ${esc(x.name)}</b><small>${x.d.toLocaleDateString('en-GB',{timeZone:'UTC',day:'2-digit',month:'short'})}</small></div>`).join('');
+ const html=up.map(x=>`<div class="box"><small>${x.d.toLocaleDateString('en-GB',{timeZone:'Asia/Jakarta',dateStyle:'medium'})}${x.timed?' · '+x.d.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})+' WIB':''}</small><br><b>${x.flag} ${esc(x.name)}</b></div>`).join('');
+ id('cal').innerHTML=html;id('agenda').innerHTML=up.map(x=>`<div class="ev"><b>${x.flag} ${esc(x.name)}</b><small>${x.d.toLocaleDateString('en-GB',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short'})}${x.timed?' '+x.d.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})+' WIB':''}</small></div>`).join('');
 }
 const SERIES=@@SERIES@@,FD=@@FRED@@;
 const IND_GROUPS=[
@@ -785,8 +876,8 @@ function rsi(a){let u=0,d=0;a.slice(-15).forEach((v,i,l)=>{if(i){const c=v-l[i-1
 const spark=(a,c)=>`<svg class="sp" viewBox="0 0 100 30" preserveAspectRatio="none" style="color:${c<0?'#f0616d':'#2fbf71'}"><path d="${path(a,100,30)}"/></svg>`;
 function score(a){
  if(pick!=='all'){const v=(C[pick]||{})[a];return v===undefined?null:v*FD[pick].dir}
- const l=Object.keys(FD).filter(k=>C[k]&&C[k][a]!==undefined&&FD[k].dir);
- return l.length?l.reduce((t,k)=>t+C[k][a]*FD[k].dir,0)/l.length:null;
+ const l=parts(a);
+ return l.length>=3?l.reduce((t,z)=>t+z.c,0)/l.length:null;
 }
 const word=x=>x>=1?'Strong up':x>=.25?'Lean up':x<=-1?'Strong down':x<=-.25?'Lean down':'Unclear';
 let why='BTC';
@@ -800,7 +891,7 @@ function macro(){
  id('flow').innerHTML=SECTIONS.map(sec=>`<h3>${sec.label}</h3><div class="acards">`+sec.assets.map(a=>({a:a.id,x:score(a.id)})).filter(o=>o.x!==null).sort((p,q)=>q.x-p.x).map(o=>{const p=parts(o.a),u=p.filter(z=>z.c>0).length,d=p.length-u;
   return`<button data-w="${o.a}" aria-pressed="${o.a===why}" class="ac ${o.x>=.25?'u':o.x<=-.25?'d':''}"><span>${o.a}</span><strong>${o.x>0?'+':''}${o.x.toFixed(2)}</strong><small>${word(o.x)}</small><i><em style="flex:${u}"></em><u style="flex:${d}"></u></i><small>${u} push up · ${d} push down</small></button>`}).join('')+'</div>').join('');
  const p=parts(why),total=p.reduce((t,z)=>t+z.c,0);
- id('why').innerHTML=`<h3>Why ${why} scores ${p.length?(total/p.length).toFixed(2):'n/a'}</h3><small>Each moving indicator has a fixed weight from -2 to +2. Contribution = weight × direction. Score = ${total} ÷ ${p.length||0} indicators.</small>`+p.map(z=>`<div class="bias"><span title="${NAMES[z.k]||z.k}">${z.k}</span><div><i class="${z.c<0?'neg':'pos'}" style="width:${Math.abs(z.c)*25}%"></i></div><b class="${z.c<0?'down':'up'}">${z.c>0?'+':''}${z.c}</b></div><small class="why">${NAMES[z.k]||z.k} is ${z.d>0?'rising':'falling'}, weight ${z.w>0?'+':''}${z.w}</small>`).join('');
+ id('why').innerHTML=`<h3>Why ${why} scores ${score(why)===null?'n/a (fewer than 3 indicators)':score(why).toFixed(2)}</h3><small>Each moving indicator has a fixed weight from -2 to +2. Contribution = weight × direction. Score = ${total} ÷ ${p.length||0} indicators.</small>`+p.map(z=>`<div class="bias"><span title="${NAMES[z.k]||z.k}">${z.k}</span><div><i class="${z.c<0?'neg':'pos'}" style="width:${Math.abs(z.c)*25}%"></i></div><b class="${z.c<0?'down':'up'}">${z.c>0?'+':''}${z.c}</b></div><small class="why">${NAMES[z.k]||z.k} is ${z.d>0?'rising':'falling'}, weight ${z.w>0?'+':''}${z.w}</small>`).join('');
  $('[data-p]').forEach(r=>r.onclick=()=>{pick=r.dataset.p;macro()});
  $('[data-w]').forEach(b=>b.onclick=()=>{why=b.dataset.w;macro()});
  curve();
@@ -985,7 +1076,7 @@ function show(){
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
  $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(done[v])return;done[v]=1;
- if(v==='market'){tape();setInterval(()=>{if(mk==='tape'&&location.hash==='#market')tape()},120000);cex();dex();setInterval(()=>{if(!id('heat').closest('[data-page]').hidden){cex();dex()}},60000)}
+ if(v==='market'){tape();setInterval(()=>{if(mk==='tape'&&location.hash==='#market')tape()},120000);cex();dex();setInterval(()=>{if(!id('cex').closest('[data-page]').hidden){cex();dex()}},60000)}
  
 }
 let lim=20;
@@ -999,6 +1090,25 @@ $('button[data-c]').forEach(b=>b.onclick=()=>{cat=b.dataset.c;lim=20;filter()});
 id('more').onclick=()=>{lim+=60;filter()};
 id('q').oninput=filter;
 id('theme').onclick=()=>{try{localStorage.setItem('light',get()==='1'?'0':'1')}catch(e){}location.reload()};
+const BFCH=@@BFCH@@,BFC=['#5aa2ff','#ffb020','#2ee6bd','#c58cff'];
+function bfDraw(fig){
+ const ch=BFCH[fig.dataset.c],W=innerWidth<700?360:640,H=W<500?220:250,L=W<500?40:52,R=12,T=10,B=24,all=ch.series.flatMap(s=>s.pts);if(!all.length)return;
+ const xs=all.map(p=>+new Date(p[0])),x0=Math.min(...xs),x1=Math.max(...xs);let y0=Math.min(...all.map(p=>p[1])),y1=Math.max(...all.map(p=>p[1]));
+ if(ch.zero){y0=Math.min(y0,0);y1=Math.max(y1,0)}const pd=(y1-y0)*.08||1;y0-=pd;y1+=pd;
+ const X=t=>L+(t-x0)/(x1-x0||1)*(W-L-R),Y=v=>H-B-(v-y0)/(y1-y0)*(H-T-B),f=v=>Math.abs(v)>=1e4?(v/1e3).toFixed(0)+'k':Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.toFixed(2);
+ const day=t=>new Date(t).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'2-digit'});
+ let g=nice(y0,y1).map(v=>`<line class="${Math.abs(v)<1e-9?'zero':'gl'}" x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${f(v)}</text>`).join('');
+ g+=[0,.5,1].map(k=>`<text x="${X(x0+(x1-x0)*k)}" y="${H-6}" text-anchor="${['start','middle','end'][k*2]}">${day(x0+(x1-x0)*k)}</text>`).join('');
+ g+=ch.series.map((s,i)=>`<path style="stroke:${BFC[i]}" d="${s.pts.map((p,j)=>(j?'L':'M')+X(+new Date(p[0])).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('')}"/>`).join('');
+ fig.querySelector('.leg').innerHTML=ch.series.map((s,i)=>s.pts.length?`<span><i style="background:${BFC[i]}"></i>${s.name} <b>${f(s.pts.at(-1)[1])}</b></span>`:'').join('');
+ const box=fig.querySelector('.pl');box.innerHTML=`<svg class="ln" viewBox="0 0 ${W} ${H}">${g}<line class="cr" y1="${T}" y2="${H-B}" x1="-9" x2="-9"/></svg><div class="tip" hidden></div>`;
+ const svg=box.firstChild,cr=svg.querySelector('.cr'),tip=box.lastChild;
+ svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),px=Math.max(L,Math.min(W-R,(e.clientX-r.left)/r.width*W)),t=x0+(px-L)/(W-L-R)*(x1-x0);
+  cr.setAttribute('x1',px);cr.setAttribute('x2',px);tip.hidden=false;tip.style.left=Math.min(px/W*100,62)+'%';
+  tip.innerHTML=`<b>${day(t)}</b>`+ch.series.map((s,i)=>{let b=null;for(const p of s.pts){if(+new Date(p[0])<=t)b=p;else break}return b?`<div><i style="background:${BFC[i]}"></i>${s.name} ${f(b[1])}</div>`:''}).join('')};
+ svg.onpointerleave=()=>{tip.hidden=true;cr.setAttribute('x1',-9);cr.setAttribute('x2',-9)};
+}
+$('.bf figure').forEach(bfDraw);
 macro();fredview();bigChart();screener();id('sq').oninput=screener;onhashchange=show;calendar();show();filter();prices();setInterval(prices,120000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>"""
