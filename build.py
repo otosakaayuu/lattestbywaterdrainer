@@ -101,7 +101,7 @@ def analyze(i):
 
 def story(i):
     tone, th = analyze(i)
-    note = f'<div class="an"><b>{th[0]}</b> · Watch: {th[2]}<br>{th[3]}</div>' if th else ""
+    note = f'<div class="an" title="{E(th[3])}"><b>{th[0]}</b> · Watch: {th[2]}<br>{th[3]}</div>' if th else ""
     return (f'<article data-tone="{tone}"><div><h3>{a(i)}</h3><p>{E(i[4])}</p>{src(i)} <span class="tone {tone}">{dict(positif="Positive",netral="Neutral",negatif="Negative")[tone]}</span></div>{note}</article>')
 
 def pulse(data):
@@ -392,6 +392,12 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 .wm{width:100%;height:auto} .wm path{fill:var(--l);stroke:var(--bg);stroke-width:.6} .wm path.hot{fill:#24594f} .wm g{cursor:pointer} .wm circle{fill:var(--a);fill-opacity:.75} .wm text{font-size:11px;text-anchor:middle;fill:#04231c;font-weight:700}
 .cols30{display:flex;align-items:flex-end;gap:3px;height:8rem;margin:.8rem 0} .cols30 i{flex:1;background:var(--a);border-radius:3px 3px 0 0} #fng strong,#etf strong{font-size:2.6rem}
 .fg{height:10px;border-radius:9px;background:linear-gradient(90deg,#f0616d,#d9a520,#2fbf71);position:relative;margin:.6rem 0} .fg i{position:absolute;top:-4px;width:4px;height:18px;background:var(--fg)}
+/* kartu berita ringkas */
+.run section{grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr));gap:.6rem} .run h2{font-size:1.15rem}
+.run article{padding:.7rem .8rem;gap:.35rem;border-radius:8px} .run h3{font-size:.88rem;line-height:1.35;margin:0 0 .25rem}
+.run article p{font-size:12px;line-height:1.45;margin:0 0 .3rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.run article em,.run .tone{font-size:11px} .run .an{font-size:11px;line-height:1.4;padding:.3rem .5rem;border-left-width:2px} .run .an br{display:none} .run .an{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.run button{font-size:12px;padding:.15rem .7rem} .run .nums{grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.5rem;font-size:12px;margin:.5rem 0} .run .nums>div{padding:.45rem .6rem}
 </style>
 <div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button></div></nav>
@@ -400,7 +406,7 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 <div class="hero">@@COVER@@<div><em>Today's focus</em><h1>@@LEADH@@</h1></div></div><div class="top4">@@TOP@@</div>
 <div class="dash"><div class="box lead"><h2>Lead story</h2><p>@@LEADP@@</p>@@LEADS@@<p><b>Coverage:</b> @@COUNT@@</p><ul>@@OLDER@@</ul></div>@@ODDS@@<section class="box"><h2>Upcoming events</h2><div id="agenda"></div></section></div>
 <h2>Story timelines</h2><div class="stories">@@STORIES@@</div>
-<h2>News map</h2><div class="mapwrap"><div class="box" id="world">Loading map…</div><div class="box" id="place">Click a dot to read the headlines for that country.</div></div></div>
+<h2>News map</h2><div class="mapwrap"><div class="box" id="world">Loading map…</div><div class="box" id="place">Click a dot to read the headlines for that country.</div></div>
 <div class="run"><h2>All news</h2><div class="row"><button data-c="">All</button>@@CHIPS@@</div><p><small>Tone and notes are generated from keywords. They can be wrong and are not investment advice.</small></p><div class="nums">@@PULSE@@</div><p><input id="q" type="search" placeholder="Search headlines" aria-label="Search headlines"></p>@@RUN@@<button id="more">Load more</button></div></div>
 <div data-page="market"><div class="row" id="mk"><button data-k="tape">The Tape</button><button data-k="scr">Screener</button><button data-k="pred">Predictions</button></div>
 <div data-mk="tape"><div class="tiles" id="hs"></div><div class="tm" id="tm">Loading Hyperliquid…</div><small>Tile size follows 24h volume (compressed); colour is the 24h move. Hyperliquid perpetuals, not exchange closing prices.</small>
@@ -875,15 +881,15 @@ function show(){
  if(v==='market'){tape();setInterval(()=>{if(mk==='tape'&&location.hash==='#market')tape()},120000);cex();dex();setInterval(()=>{if(!id('heat').closest('[data-page]').hidden){cex();dex()}},60000)}
  
 }
-let lim=8;
+let lim=20;
 function filter(){
  const k=id('q').value.toLowerCase();
  $('[data-cat]').forEach(s=>{let n=0;s.querySelectorAll('article').forEach(x=>{x.hidden=!x.textContent.toLowerCase().includes(k);if(!x.hidden&&++n>(cat?lim*4:lim))x.hidden=true});s.hidden=!n||(cat&&s.dataset.cat!==cat)});
  $('button[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===cat));
 }
 $('[data-v]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.v;scrollTo(0,0)});
-$('button[data-c]').forEach(b=>b.onclick=()=>{cat=b.dataset.c;lim=8;filter()});
-id('more').onclick=()=>{lim+=8;filter()};
+$('button[data-c]').forEach(b=>b.onclick=()=>{cat=b.dataset.c;lim=20;filter()});
+id('more').onclick=()=>{lim+=20;filter()};
 id('q').oninput=filter;
 id('theme').onclick=()=>{try{localStorage.setItem('light',get()==='1'?'0':'1')}catch(e){}location.reload()};
 macro();fredview();bigChart();screener();id('sq').oninput=screener;onhashchange=show;calendar();show();filter();prices();setInterval(prices,120000);
