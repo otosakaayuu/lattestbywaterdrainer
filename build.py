@@ -705,6 +705,17 @@ html{font-size:13.5px} body{font-size:13px}
 .tm{aspect-ratio:auto;height:26rem;min-height:0}
 #bs,#bms,#cvs,#big .rsi{display:block;width:100%;max-width:52rem;height:auto;margin-inline:auto} .chart .ln,#stable .ln,#tvl .ln{max-height:13rem}
 .wm{max-height:22rem} .gauge svg{height:7rem} .cols30{height:4.5rem} .ch svg{height:3.8rem} .ch.big svg{height:6rem}
+/* v3 */
+#bs,#bms,#cvs,#big .rsi,.ln,.chart .ln,#stable .ln,#tvl .ln{display:block;width:100%!important;max-width:none!important;max-height:none!important;height:auto!important}
+.seg{background:var(--card);border:1px solid var(--l);border-radius:12px;padding:.35rem;width:max-content;max-width:100%} .seg button{border:0;font-weight:600;padding:.4rem 1.1rem}
+.mapwrap{grid-template-columns:minmax(0,3fr) minmax(0,1fr)!important;align-items:start} @media(max-width:60rem){.mapwrap{grid-template-columns:minmax(0,1fr)!important}}
+#world{background:radial-gradient(ellipse at 50% 35%,#13294a,#070d1a 75%);border-color:#23406b;color:#dbe7ff} .wm{max-height:none!important;width:100%} .wm .sea{fill:none;stroke:#2b4f86} .wm .grat{stroke:#1a2c4d} .wm path:not(.sea):not(.grat){stroke:#070d1a;transition:filter .2s} .wm path:hover{filter:brightness(1.5)}
+.wm circle{fill:#ffb020;fill-opacity:.95;stroke:#fff;stroke-width:1.5} .wm circle.pulse{fill:none;stroke:#ffb020;stroke-width:2;transform-box:fill-box;transform-origin:center;animation:ping 2.2s ease-out infinite} @keyframes ping{from{opacity:.9}to{transform:scale(2.3);opacity:0}} .wm text{fill:#1b1200}
+.rank{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.4rem .9rem;margin-top:.8rem} .rank small{grid-column:1/-1;color:#8fa8cc} .rank button{display:grid;grid-template-columns:8.5rem 1fr 2rem;gap:.5rem;align-items:center;text-align:left;border:0;color:#dbe7ff;padding:.15rem 0} .rank button span{overflow:hidden;text-overflow:ellipsis} .rank i{height:6px;border-radius:9px;background:linear-gradient(90deg,#38bdf8,#ffb020)} .rank b{color:#ffb020;text-align:right}
+.pboard{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(27rem,100%),1fr));gap:1rem;align-items:start;margin-bottom:1rem} .pcard{margin:0} .pcard h3{margin:0;text-transform:uppercase;letter-spacing:.08em}
+.prow{display:grid;grid-template-columns:18px minmax(0,1fr) 3.2rem 2.8rem;gap:.15rem .6rem;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--l)} .prow>span:nth-child(2) b,.prow>span:nth-child(2) small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .prow strong{font-size:1.15rem;text-align:right} .prow .pbar{grid-column:2/-1;height:4px}
+.tenors{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:.5rem;margin-bottom:1rem} .tenors>div{background:rgba(var(--c),var(--o));border:1px solid var(--l);border-radius:10px;padding:.6rem;text-align:center} .tenors b{display:block;font-size:1.35rem} .tenors i{font-size:.7em;font-style:normal;color:var(--dim)} .tenors span{font-size:11px;color:var(--dim)}
+[data-page="outlook"]:not([hidden]){columns:2 34rem;column-gap:1rem} [data-page="outlook"] .grid{display:contents} [data-page="outlook"] .box{break-inside:avoid;margin:0 0 1rem;display:inline-block;width:100%} [data-page="outlook"] h2,[data-page="outlook"] .tiles,[data-page="outlook"] #cal,[data-page="outlook"] .box:has(#fredview),[data-page="outlook"]>small{column-span:all}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button></div></nav>
@@ -718,14 +729,14 @@ html{font-size:13.5px} body{font-size:13px}
 <div data-page="market"><div class="row" id="mk"><button data-k="tape">The Tape</button><button data-k="scr">Screener</button><button data-k="pred">Predictions</button></div>
 <div data-mk="tape"><div class="tiles" id="hs"></div><div class="tm" id="tm">Loading Hyperliquid…</div><small>Tile size follows 24h volume (compressed); colour is the 24h move. Hyperliquid perpetuals, not exchange closing prices.</small>
 <div class="row" id="tr"></div><div class="charts two" id="lines"></div></div>
-<div data-mk="pred"><div class="tiles" id="pstat"></div><h3>Biggest moves</h3><div class="moves" id="moves"></div><div class="row" id="ps"></div><div class="tm" id="pm"></div><small>Kalshi (K) and Polymarket (P) combined. Size is 24h volume plus depth; colour is the current price. Snapshot from the last site update.</small><div class="box scroll"><h3>Most traded</h3><table id="ptop"></table></div></div>
+<div data-mk="pred"><div class="tiles" id="pstat"></div><h3>Biggest moves</h3><div class="moves" id="moves"></div><div class="row" id="ps"></div><div class="pboard" id="pm"></div><small>Kalshi (K) and Polymarket (P) combined. Each card lists the most traded markets in that category. Snapshot from the last site update.</small><div class="box scroll"><h3>Most traded</h3><table id="ptop"></table></div></div>
 <div data-mk="scr"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
 <input id="sq" type="search" placeholder="Search the screener" aria-label="Search the screener"><div class="row" id="cls"></div><div class="box scroll"><table class="scr" id="scr"></table></div>
 <h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div></div></div></div>
-<div data-page="macro">@@BRIEF@@<h2>Where assets lean after the latest FRED data</h2>
+<div data-page="macro"><div class="row seg" id="mt"><button data-j="bias">Asset bias</button><button data-j="brief">US macro brief</button><button data-j="curve">Yield curve</button><button data-j="btc">BTC vs M2</button><button data-j="ind">Indicators</button></div><div data-mc="bias"><h2>Where assets lean after the latest FRED data</h2>
 <div class="tiles" id="msum"></div><div class="mwrap"><div id="flow"></div><div class="box" id="why"></div></div>
-<div class="box"><h3>US Treasury yield curve</h3><div id="curve"></div></div><div class="box"><h3>Bitcoin vs US M2 money supply</h3><div id="bm"></div></div>
-<div class="box scroll"><h3>Indicators. Select a row to isolate its effect.</h3><table class="scr" id="ind"></table></div></div>
+</div><div data-mc="brief">@@BRIEF@@</div><div data-mc="curve"><div class="box"><h3>US Treasury yield curve</h3><div id="curve"></div></div></div><div data-mc="btc"><div class="box"><h3>Bitcoin vs US M2 money supply</h3><div id="bm"></div></div>
+</div><div data-mc="ind"><div class="box scroll"><h3>Indicators. Select a row to isolate its effect.</h3><table class="scr" id="ind"></table></div></div></div>
 <div data-page="outlook">@@FULL@@<div class="grid"><div class="box" id="fng">Loading Fear and Greed…</div><div class="box" id="etf"></div></div><h2>On-chain and market structure</h2><div class="tiles" id="chain"></div><div class="grid"><div class="box" id="stable"></div><div class="box" id="tvl"></div></div><h2>Upcoming catalysts</h2><div id="cal" class="grid"></div></div>
 </main>
 <script>
@@ -941,30 +952,30 @@ function hover(svg,n,x0,x1,show){
 function curve(){
  bm();
  if(CV.length<2){id('curve').textContent='Yield data is unavailable.';return}
- const all=CV.flatMap(r=>r.slice(1)),lo=Math.min(...all)-.15,hi=Math.max(...all)+.15,X=i=>60+i*(1080/(CV.length-1)),Y=v=>250-(v-lo)/(hi-lo)*230,d=c=>CV.map((r,i)=>`${i?'L':'M'}${X(i)} ${Y(r[c])}`).join('');
- const y=k=>(CV.find(r=>r[0]===k)||[])[1],bp=v=>`<span class="${v<0?'down':'up'}">${v>0?'+':''}${v.toFixed(0)}</span>`;
- const sp=[['2s10s','10Y','2Y'],['3m10y','10Y','3M'],['5s30s','30Y','5Y']].filter(x=>y(x[1])!=null&&y(x[2])!=null).map(x=>[x[0],(y(x[1])-y(x[2]))*100]);
- const m=sp.find(x=>x[0]==='3m10y'),shape=!m?'n/a':m[1]<-10?'Inverted':m[1]<25?'Flat':'Upward sloping';
- id('curve').innerHTML=`<div class="kpis"><div><small>Curve shape</small><b>${shape}</b></div>${sp.map(x=>`<div><small>${x[0]} spread</small><b>${bp(x[1])} bp</b></div>`).join('')}</div>
- <div class="split"><div><svg class="ln" id="cvs" viewBox="0 0 1160 285">${nice(lo,hi).map(v=>`<line class="gl" x1="60" x2="1140" y1="${Y(v)}" y2="${Y(v)}"/><text x="4" y="${Y(v)+4}">${v.toFixed(2)}%</text>`).join('')}<path d="${d(1)}L1140 250L60 250Z" style="fill:#4f8fff22;stroke:none"/>${[[3,'#6b7590','3 4'],[2,'#f5b94a','7 5'],[1,'#4f8fff','']].map(([c,col,da])=>`<path style="stroke:${col};stroke-width:2.5;stroke-dasharray:${da}" d="${d(c)}"/>`).join('')}${CV.map((r,i)=>`<circle cx="${X(i)}" cy="${Y(r[1])}" r="4.5" style="fill:#4f8fff"/><text x="${X(i)}" y="278" text-anchor="middle">${r[0]}</text>`).join('')}<line class="cr" y1="10" y2="250" x1="-9" x2="-9"/></svg><p id="cvr"><span style="color:#4f8fff">Now</span> · <span style="color:#f5b94a">1 month ago</span> · 1 year ago</p></div>
- <table><tr><th>Tenor</th><th>Yield</th><th>1M bp</th><th>1Y bp</th></tr>${CV.map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1].toFixed(2)}%</td><td>${bp((r[1]-r[2])*100)}</td><td>${bp((r[1]-r[3])*100)}</td></tr>`).join('')}</table></div>`;
- hover(id('cvs'),CV.length,60,1140,i=>id('cvr').innerHTML=`<b>${CV[i][0]}</b> · now ${CV[i][1].toFixed(2)}% · 1M ago ${CV[i][2].toFixed(2)}% · 1Y ago ${CV[i][3].toFixed(2)}%`);
+ const all=CV.flatMap(r=>r.slice(1)),lo=Math.min(...all)-.2,hi=Math.max(...all)+.2,X=i=>70+i*(1310/(CV.length-1)),Y=v=>270-(v-lo)/(hi-lo)*250,d=c=>CV.map((r,i)=>`${i?'L':'M'}${X(i)} ${Y(r[c])}`).join('');
+ const y=k=>(CV.find(r=>r[0]===k)||[])[1],sg=v=>(v>0?'+':'')+v.toFixed(0);
+ const sp=[['10Y − 2Y','10Y','2Y'],['10Y − 3M','10Y','3M'],['30Y − 5Y','30Y','5Y']].filter(x=>y(x[1])!=null&&y(x[2])!=null).map(x=>[x[0],(y(x[1])-y(x[2]))*100]);
+ id('curve').innerHTML=`<div class="tenors">${CV.map(r=>{const c=(r[1]-r[2])*100;return`<div style="--c:${c<0?'47,191,113':'240,97,109'};--o:${Math.min(Math.abs(c)/60,.35)+.06}"><small>${r[0]}</small><b>${r[1].toFixed(2)}<i>%</i></b><span>${sg(c)} bp 1M</span></div>`}).join('')}</div>
+ <svg class="ln" id="cvs" viewBox="0 0 1400 310">${nice(lo,hi).map(v=>`<line class="gl" x1="60" x2="1390" y1="${Y(v)}" y2="${Y(v)}"/><text x="6" y="${Y(v)+4}">${v.toFixed(2)}%</text>`).join('')}<path d="${d(1)}L${X(CV.length-1)} 270L70 270Z" style="fill:#4f8fff1c;stroke:none"/><path d="${d(3)}" style="stroke:#6b7590;stroke-width:1.5;stroke-dasharray:3 5"/><path d="${d(2)}" style="stroke:#f5b94a;stroke-width:1.5;stroke-dasharray:8 5"/><path class="draw" pathLength="1" d="${d(1)}" style="stroke:#4f8fff;stroke-width:3.5"/>${CV.map((r,i)=>`<circle cx="${X(i)}" cy="${Y(r[1])}" r="6" style="fill:var(--card);stroke:#4f8fff;stroke-width:3"/><text x="${X(i)}" y="302" text-anchor="middle">${r[0]}</text>`).join('')}<line class="cr" y1="10" y2="270" x1="-9" x2="-9"/></svg>
+ <p id="cvr"><b style="color:#4f8fff">━ Now</b> &nbsp; <b style="color:#f5b94a">┅ 1 month ago</b> &nbsp; ┈ 1 year ago</p>
+ <div class="kpis">${sp.map(x=>`<div><small>${x[0]}</small><b class="${x[1]<0?'down':'up'}">${sg(x[1])} bp</b>${x[1]<0?'Inverted':x[1]<25?'Flat':'Upward sloping'}</div>`).join('')}</div>`;
+ hover(id('cvs'),CV.length,70,1380,i=>id('cvr').innerHTML=`<b>${CV[i][0]}</b> · now ${CV[i][1].toFixed(2)}% · 1 month ago ${CV[i][2].toFixed(2)}% · 1 year ago ${CV[i][3].toFixed(2)}%`);
 }
 let bmy=0;
 function bm(){
  if(!BM){id('bm').textContent='BTC and M2 data is unavailable.';return}
- const shift=(k,m)=>{const d=new Date(k+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+m);return d.toISOString().slice(0,7)},M=Object.fromEntries(BM.m2);
- const pairs=L=>Object.keys(BM.btc).sort().map(k=>({k,b:BM.btc[k],m:M[shift(k,-L)]})).filter(x=>x.m);
- const corr=r=>{const g=r.slice(12).map((x,i)=>[x.b/r[i].b-1,x.m/r[i].m-1]),a=avg(g.map(v=>v[0])),c=avg(g.map(v=>v[1]));return g.reduce((t,v)=>t+(v[0]-a)*(v[1]-c),0)/(Math.sqrt(g.reduce((t,v)=>t+(v[0]-a)**2,0)*g.reduce((t,v)=>t+(v[1]-c)**2,0))||1)};
- let r=pairs(lag);if(r.length<14){id('bm').textContent='Not enough overlapping data.';return}
- const full=r,best=[...Array(13).keys()].map(L=>[L,corr(pairs(L))]).sort((a,b)=>b[1]-a[1])[0];if(bmy)r=r.slice(-bmy*12);
- const X=i=>70+i/(r.length-1)*1030,bl=r.map(x=>Math.log(x.b)),ml=r.map(x=>x.m),sc=v=>{const lo=Math.min(...v),sp=Math.max(...v)-lo||1;return{f:x=>270-(x-lo)/sp*250,at:t=>lo+t*sp}},B=sc(bl),Mm=sc(ml);
- const d=f=>r.map((x,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${f(x).toFixed(1)}`).join(''),yoy=k=>pc((full.at(-1)[k]/full.at(-13)[k]-1)*100);
- id('bm').innerHTML=`<div class="kpis"><div><small>Bitcoin</small><b>$${n(full.at(-1).b,0)}</b>${yoy('b')} YoY</div><div><small>US M2</small><b>$${full.at(-1).m.toFixed(2)}T</b>${yoy('m')} YoY</div><div><small>Correlation (12M growth)</small><b>${corr(full).toFixed(2)}</b>same month</div></div>
+ const M=Object.fromEntries(BM.m2),full=Object.keys(BM.btc).sort().map(k=>({k,b:BM.btc[k],m:M[k]})).filter(x=>x.m);
+ if(full.length<14){id('bm').textContent='Not enough overlapping data.';return}
+ const gr=full.map((x,i)=>i<12?null:{b:(x.b/full[i-12].b-1)*100,m:(x.m/full[i-12].m-1)*100}),r=bmy?full.slice(-bmy*12):full,o=full.length-r.length,n0=r.length-1,X=i=>80+i/n0*1240;
+ const panel=(vals,top,h,color,fmt,title)=>{const ok=vals.filter(v=>v!=null),lo=Math.min(...ok),sp=Math.max(...ok)-lo||1,Y=v=>top+h-(v-lo)/sp*h,first=vals.findIndex(v=>v!=null),d=vals.map((v,i)=>v==null?'':`${i===first?'M':'L'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
+  return `<text x="80" y="${top-10}" style="fill:${color};font-weight:700">${title}</text>${[0,.5,1].map(t=>`<line class="gl" x1="80" x2="1320" y1="${top+h-t*h}" y2="${top+h-t*h}"/><text x="6" y="${top+h-t*h+4}">${fmt(lo+t*sp)}</text>`).join('')}<path d="${d}L${X(n0)} ${top+h}L${X(Math.max(first,0))} ${top+h}Z" style="fill:${color};opacity:.12;stroke:none"/><path class="draw" pathLength="1" d="${d}" style="stroke:${color};stroke-width:2.5"/>`};
+ const g=full.slice(12).map((x,i)=>[gr[i+12].b,gr[i+12].m]),a=avg(g.map(v=>v[0])),c=avg(g.map(v=>v[1])),corr=g.reduce((t,v)=>t+(v[0]-a)*(v[1]-c),0)/(Math.sqrt(g.reduce((t,v)=>t+(v[0]-a)**2,0)*g.reduce((t,v)=>t+(v[1]-c)**2,0))||1),last=full.at(-1),lg=gr.at(-1);
+ id('bm').innerHTML=`<div class="kpis"><div><small>Bitcoin</small><b>$${n(last.b,0)}</b>${pc(lg.b)} year on year</div><div><small>US M2</small><b>$${last.m.toFixed(2)}T</b>${pc(lg.m)} year on year</div><div><small>Correlation of yearly growth</small><b>${corr.toFixed(2)}</b>${Math.abs(corr)<.3?'Weak link':corr>0?'Moves together':'Moves opposite'}</div></div>
  <div class="row">${[[3,'3Y'],[5,'5Y'],[0,'All']].map(([v,l])=>`<button data-y="${v}" aria-pressed="${v===bmy}">${l}</button>`).join('')}</div>
- <svg class="ln" id="bms" viewBox="0 0 1180 300">${[0,.33,.66,1].map(t=>`<line class="gl" x1="70" x2="1100" y1="${270-t*250}" y2="${270-t*250}"/><text x="4" y="${274-t*250}" style="fill:#ffb020">$${big(Math.exp(B.at(t)))}</text><text x="1110" y="${274-t*250}" style="fill:#4f8fff">$${Mm.at(t).toFixed(1)}T</text>`).join('')}<path d="${d(x=>Mm.f(x.m))}L1100 270L70 270Z" style="fill:#4f8fff1f;stroke:none"/><path style="stroke:#4f8fff;stroke-width:2" d="${d(x=>Mm.f(x.m))}"/><path class="draw" pathLength="1" style="stroke:#ffb020;stroke-width:2.6" d="${d(x=>B.f(Math.log(x.b)))}"/>${[0,.5,1].map(f=>`<text x="${70+f*1030}" y="295" text-anchor="middle">${r[Math.round(f*(r.length-1))].k}</text>`).join('')}<line class="cr" y1="10" y2="270" x1="-9" x2="-9"/></svg><p id="bmr">Click the chart for a month's values. <span style="color:#ffb020">Bitcoin (log)</span> · <span style="color:#4f8fff">US M2</span>. Correlation is not proof of cause.</p>`;
+ <svg class="ln" id="bms" viewBox="0 0 1340 540">${panel(r.map(x=>Math.log(x.b)),30,210,'#ff9f1c',v=>'$'+big(Math.exp(v)),'Bitcoin (log scale)')}${panel(r.map(x=>x.m),290,100,'#4f8fff',v=>'$'+v.toFixed(1)+'T','US M2 money supply')}${panel(r.map((x,i)=>gr[i+o]?.m??null),430,80,'#2ee6bd',v=>v.toFixed(0)+'%','M2 growth, year on year')}${[0,.25,.5,.75,1].map(f=>`<text x="${80+f*1240}" y="532" text-anchor="middle">${r[Math.round(f*n0)].k}</text>`).join('')}<line class="cr" y1="20" y2="510" x1="-9" x2="-9"/></svg>
+ <p id="bmr">Click or hover the chart to read one month. Correlation is not proof of cause.</p>`;
  $('[data-y]').forEach(b=>b.onclick=()=>{bmy=+b.dataset.y;bm()});
- hover(id('bms'),r.length,70,1100,i=>id('bmr').innerHTML=`<b>${r[i].k}</b> · BTC $${n(r[i].b,0)} · M2 $${r[i].m.toFixed(2)}T`);
+ hover(id('bms'),r.length,80,1320,i=>id('bmr').innerHTML=`<b>${r[i].k}</b> · BTC $${n(r[i].b,0)} · M2 $${r[i].m.toFixed(2)}T${gr[i+o]?` · M2 growth ${gr[i+o].m.toFixed(1)}%`:''}`);
  id('bms').onclick=id('bms').onpointermove;
 }
 function fredview(){
@@ -982,16 +993,16 @@ function bigChart(){
  const base=CMP['S&P 500']||CMP[keys[0]],dates=Object.keys(base).sort().slice(-cr);
  const S=Object.fromEntries(keys.map(k=>{const ds=Object.keys(CMP[k]).sort();let j=0,last=null;return[k,dates.map(d=>{while(j<ds.length&&ds[j]<=d)last=CMP[k][ds[j++]];return last})]}).filter(x=>x[1][0]!=null));
  const P=Object.fromEntries(Object.entries(S).map(([k,v])=>[k,v.map(x=>(x/v[0]-1)*100)])),on=Object.keys(P).filter(k=>!off[k]);
- const all=on.flatMap(k=>P[k]).concat(0),lo=Math.min(...all),sp=Math.max(...all)-lo||1,X=i=>i/(dates.length-1||1)*900,Y=v=>330-(v-lo)/sp*310;
+ const all=on.flatMap(k=>P[k]).concat(0),lo=Math.min(...all),sp=Math.max(...all)-lo||1,X=i=>i/(dates.length-1||1)*1400,Y=v=>330-(v-lo)/sp*310;
  const ret=k=>S[k].slice(1).map((v,i)=>v/S[k][i]-1),cor=(a,b)=>{const x=ret(a),y=ret(b),mx=avg(x),my=avg(y);return x.reduce((t,v,i)=>t+(v-mx)*(y[i]-my),0)/(Math.sqrt(x.reduce((t,v)=>t+(v-mx)**2,0)*y.reduce((t,v)=>t+(v-my)**2,0))||1)};
  const names=Object.keys(S);
  id('big').innerHTML=`<div class="ct"><h3>One chart: stocks, commodities, crypto</h3><div class="row">${[[30,'1M'],[90,'3M'],[126,'6M'],[252,'1Y']].map(([v,l])=>`<button data-r="${v}" aria-pressed="${v===cr}">${l}</button>`).join('')}</div></div>
  <div class="row">${names.map(k=>`<button data-o="${k}" class="leg" style="--c:${CC[k]}" aria-pressed="${!off[k]}"><i></i>${k} ${pc(P[k].at(-1))}</button>`).join('')}</div>
- <svg id="bs" viewBox="0 0 1000 350">${nice(lo,lo+sp).map(v=>`<line class="${Math.abs(v)<1e-9?'zero':'gl'}" x1="0" x2="900" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="910" y="${Y(v)+4}">${+v.toFixed(1)}%</text>`).join('')}${on.map(k=>`<path class="draw" pathLength="1" style="stroke:${CC[k]};stroke-width:2.2" d="${P[k].map((v,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}"/>`).join('')}<text class="ax" x="0" y="348">${dates[0]}</text><text class="ax" x="900" y="348" text-anchor="end">${dates.at(-1)}</text><line id="cross" y1="10" y2="330" x1="-9" x2="-9"/></svg>
+ <svg id="bs" viewBox="0 0 1500 350">${nice(lo,lo+sp).map(v=>`<line class="${Math.abs(v)<1e-9?'zero':'gl'}" x1="0" x2="1400" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="1410" y="${Y(v)+4}">${+v.toFixed(1)}%</text>`).join('')}${on.map(k=>`<path class="draw" pathLength="1" style="stroke:${CC[k]};stroke-width:2.2" d="${P[k].map((v,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}"/>`).join('')}<text class="ax" x="0" y="348">${dates[0]}</text><text class="ax" x="1400" y="348" text-anchor="end">${dates.at(-1)}</text><line id="cross" y1="10" y2="330" x1="-9" x2="-9"/></svg>
  <p id="val">Hover the chart to compare all assets on one day.</p>
  <h3>Correlation of daily returns</h3><div class="scroll"><table class="cor"><tr><th></th>${names.map(k=>`<th>${k}</th>`).join('')}</tr>${names.map(a=>`<tr><td><b>${a}</b></td>${names.map(b=>{const c=a===b?1:cor(a,b);return`<td style="background:rgba(${c<0?'240,97,109':'79,143,255'},${Math.abs(c)*.6})">${c.toFixed(2)}</td>`}).join('')}</tr>`).join('')}</table></div><small>+1 moves together, 0 unrelated, −1 moves opposite. Yahoo Finance and Hyperliquid · snapshot</small>`;
  $('[data-r]').forEach(b=>b.onclick=()=>{cr=+b.dataset.r;bigChart()});$('[data-o]').forEach(b=>b.onclick=()=>{off[b.dataset.o]=!off[b.dataset.o];bigChart()});
- id('bs').onpointermove=e=>{const r=id('bs').getBoundingClientRect(),i=Math.max(0,Math.min(dates.length-1,Math.round((e.clientX-r.left)/r.width*1000/900*(dates.length-1))));id('cross').setAttribute('x1',X(i));id('cross').setAttribute('x2',X(i));id('val').innerHTML=`<b>${dates[i]}</b> `+on.map(k=>`<span style="color:${CC[k]};margin-left:.8rem">${k} ${P[k][i].toFixed(1)}%</span>`).join('')};
+ id('bs').onpointermove=e=>{const r=id('bs').getBoundingClientRect(),i=Math.max(0,Math.min(dates.length-1,Math.round((e.clientX-r.left)/r.width*1500/1400*(dates.length-1))));id('cross').setAttribute('x1',X(i));id('cross').setAttribute('x2',X(i));id('val').innerHTML=`<b>${dates[i]}</b> `+on.map(k=>`<span style="color:${CC[k]};margin-left:.8rem">${k} ${P[k][i].toFixed(1)}%</span>`).join('')};
 }
 function screener(){
  const rows=Object.entries(G).flatMap(([g,l])=>l.filter(x=>SERIES[x]).map(x=>{const a=SERIES[x],lo=Math.min(...a),hi=Math.max(...a);return{g,x,v:[a[a.length-1],chg(a,1),chg(a,5),chg(a,21),chg(a,63),chg(a,252),(a[a.length-1]-lo)/(hi-lo||1)*100,rsi(a),(a.at(-1)/avg(a.slice(-50))-1)*100,(a.at(-1)/avg(a.slice(-200))-1)*100,Math.sqrt(avg(a.slice(-31).map((v,i,l)=>i?(v/l[i-1]-1)**2:0).slice(1))*252)*100],a}}));
@@ -1056,20 +1067,20 @@ async function lines(){
   p.l.forEach((m,i)=>m.c=PAL[i]);p.rank=[...p.l].sort((a,b)=>b.v.at(-1)-a.v.at(-1));
   CSV[p.title]='time,coin,change_pct\n'+p.l.flatMap(m=>m.t.map((t,i)=>`${new Date(t).toISOString()},${m.n},${m.v[i].toFixed(3)}`)).join('\n');
  });
- const X=t=>Math.max(0,Math.min(1,(t-t0)/(end-t0)))*740,Y=(p,v)=>300-(v-p.lo)/(p.hi-p.lo)*290;
+ const X=t=>Math.max(0,Math.min(1,(t-t0)/(end-t0)))*1120,Y=(p,v)=>300-(v-p.lo)/(p.hi-p.lo)*290;
  id('lines').innerHTML=panels.map((p,k)=>{
   let prev=-30;const lead=p.rank[0],d=m=>m.v.map((v,j)=>`${j?'L':'M'}${X(m.t[j]).toFixed(1)} ${Y(p,v).toFixed(1)}`).join('');
   return `<div class="box chart"><div class="ct"><div><h3>${p.title}</h3><small>${esc(lead.n)} ${pc(lead.v.at(-1))} leads · ${esc(p.rank.at(-1).n)} ${pc(p.rank.at(-1).v.at(-1))} lags</small></div><button data-x="${p.title}">Export CSV</button></div>
-  <svg class="ln" data-c="${k}" viewBox="0 0 860 330"><defs><linearGradient id="lg${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lead.c}" stop-opacity=".25"/><stop offset="1" stop-color="${lead.c}" stop-opacity="0"/></linearGradient></defs>
-  ${nice(p.lo,p.hi).map(v=>`<line class="${Math.abs(v)<1e-9?'zero':'gl'}" x1="0" x2="740" y1="${Y(p,v)}" y2="${Y(p,v)}"/><text x="4" y="${Y(p,v)-4}">${+v.toFixed(2)}%</text>`).join('')}
+  <svg class="ln" data-c="${k}" viewBox="0 0 1240 330"><defs><linearGradient id="lg${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lead.c}" stop-opacity=".25"/><stop offset="1" stop-color="${lead.c}" stop-opacity="0"/></linearGradient></defs>
+  ${nice(p.lo,p.hi).map(v=>`<line class="${Math.abs(v)<1e-9?'zero':'gl'}" x1="0" x2="1120" y1="${Y(p,v)}" y2="${Y(p,v)}"/><text x="4" y="${Y(p,v)-4}">${+v.toFixed(2)}%</text>`).join('')}
   <path d="${d(lead)}L${X(lead.t.at(-1))} 300L${X(lead.t[0])} 300Z" style="fill:url(#lg${k});stroke:none"/>
   ${p.l.map(m=>`<path class="draw" pathLength="1" style="stroke:${m.c}" d="${d(m)}"/><circle cx="${X(m.t.at(-1))}" cy="${Y(p,m.v.at(-1))}" r="3.5" style="fill:${m.c}"/>`).join('')}
-  ${p.rank.map(m=>{prev=Math.max(Y(p,m.v.at(-1)),prev+22);return`<rect x="748" y="${prev-10}" width="110" height="20" rx="4" style="fill:${m.c};opacity:.16"/><text x="754" y="${prev+4}" style="fill:${m.c};font-weight:600">${esc(m.n)} ${m.v.at(-1).toFixed(1)}%</text>`}).join('')}
-  ${[0,.5,1].map(f=>`<text x="${f*740}" y="322" text-anchor="${['start','middle','end'][f*2]}">${when(t0+f*(end-t0))}</text>`).join('')}<line class="cr" y1="0" y2="300" x1="-9" x2="-9"/></svg>
+  ${p.rank.map(m=>{prev=Math.max(Y(p,m.v.at(-1)),prev+22);return`<rect x="1128" y="${prev-10}" width="110" height="20" rx="4" style="fill:${m.c};opacity:.16"/><text x="1134" y="${prev+4}" style="fill:${m.c};font-weight:600">${esc(m.n)} ${m.v.at(-1).toFixed(1)}%</text>`}).join('')}
+  ${[0,.5,1].map(f=>`<text x="${f*1120}" y="322" text-anchor="${['start','middle','end'][f*2]}">${when(t0+f*(end-t0))}</text>`).join('')}<line class="cr" y1="0" y2="300" x1="-9" x2="-9"/></svg>
   <div class="legend" id="lv${k}">${p.rank.map(m=>`<span><i style="background:${m.c}"></i>${esc(m.n)} <small>$${big(m.vol)}</small></span>`).join('')}</div></div>`}).join('');
  $('[data-x]').forEach(b=>b.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([CSV[b.dataset.x]],{type:'text/csv'}));a.download=b.dataset.x+'.csv';a.click()});
  $('[data-c]').forEach(svg=>{if(!svg.dataset.c||svg.tagName!=='svg')return;const k=+svg.dataset.c,p=panels[k],legend=id('lv'+k).innerHTML;
-  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),x=Math.max(0,Math.min(740,(e.clientX-r.left)/r.width*860)),t=t0+x/740*(end-t0),cr=svg.querySelector('.cr');cr.setAttribute('x1',x);cr.setAttribute('x2',x);
+  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),x=Math.max(0,Math.min(1120,(e.clientX-r.left)/r.width*1240)),t=t0+x/1120*(end-t0),cr=svg.querySelector('.cr');cr.setAttribute('x1',x);cr.setAttribute('x2',x);
    id('lv'+k).innerHTML=`<b>${when(t)}</b>`+p.rank.map(m=>{let i=m.t.findIndex(v=>v>t);i=i<0?m.v.length-1:Math.max(0,i-1);return`<span><i style="background:${m.c}"></i>${esc(m.n)} ${sign(m.v[i])}</span>`}).join('')};
   svg.onpointerleave=()=>{id('lv'+k).innerHTML=legend;svg.querySelector('.cr').setAttribute('x1',-9);svg.querySelector('.cr').setAttribute('x2',-9)};
  });
@@ -1086,8 +1097,8 @@ function preds(){
  id('ps').innerHTML=cats.map(c=>`<button data-q="${c}" aria-pressed="${c===pcat}">${c}</button>`).join('');
  const seen=new Set(),rank=m=>Math.abs(m.d)*Math.log(m.vol+m.oi+2);
  id('moves').innerHTML=[...l].sort((a,b)=>rank(b)-rank(a)).filter(m=>!seen.has(m.ev)&&seen.add(m.ev)).slice(0,8).map(m=>`<div class="box mv">${badge(m)}<small>${esc(m.ev)}</small><h3>${esc(m.name)}</h3><div><strong>${m.p}¢</strong> ${move(m)} <small>$${big(m.vol)} 24h</small></div>${bar(m)}</div>`).join('');
- const gs={};l.forEach(m=>(gs[m.cat]=gs[m.cat]||[]).push({...m,w:Math.sqrt(m.vol+m.oi/10)+1,tip:`${m.src} | ${m.ev}: ${m.name} ${m.p}¢`}));
- treemap('pm',Object.entries(gs).map(([name,items])=>({name,items})),hue,i=>`<b>${esc(i.name)}</b><small>${i.p}¢ · ${i.src[0]}</small>`);
+ const gs={};l.forEach(m=>(gs[m.cat]=gs[m.cat]||[]).push(m));
+ id('pm').innerHTML=Object.entries(gs).map(([c,v])=>[c,v,v.reduce((t,m)=>t+m.vol,0)]).sort((a,b)=>b[2]-a[2]).map(([c,v,t])=>`<div class="box pcard"><div class="ct"><h3>${c}</h3><small>$${big(t)} 24h · ${v.length} markets</small></div>${v.sort((a,b)=>b.vol-a.vol).slice(0,pcat==='All'?6:30).map(m=>`<div class="prow">${badge(m)}<span><b>${esc(m.name)}</b><small>${esc(m.ev)}</small></span><strong>${m.p}%</strong>${move(m)}${bar(m)}</div>`).join('')}</div>`).join('');
  id('ptop').innerHTML='<tr><th>Market</th><th>Source</th><th>Price</th><th>Move</th><th>Probability</th><th>24h volume</th></tr>'+[...l].sort((a,b)=>b.vol-a.vol).slice(0,15).map(m=>`<tr><td><b>${esc(m.name)}</b><br><small>${esc(m.ev)}</small></td><td>${badge(m)}</td><td>${m.p}¢</td><td>${move(m)}</td><td>${bar(m)}</td><td>$${big(m.vol)}</td></tr>`).join('');
  $('[data-q]').forEach(b=>b.onclick=()=>{pcat=b.dataset.q;preds()});
 }
@@ -1102,8 +1113,8 @@ async function world(){
   const t=await J('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json'),f=topojson.feature(t,t.objects.countries).features.filter(x=>x.properties.name!=='Antarctica');
   const pr=d3.geoNaturalEarth1().fitSize([960,480],{type:'FeatureCollection',features:f}),path=d3.geoPath(pr),max=Math.max(1,...Object.values(PL).map(p=>p.n));
   const center={'United States of America':[-98,39],France:[2,47],Russia:[60,58]};
-  id('world').innerHTML=`<svg class="wm" viewBox="0 0 960 480"><path class="sea" d="${path({type:'Sphere'})}"/><path class="grat" d="${path(d3.geoGraticule10())}"/>${f.map(x=>`<path style="fill:${PL[x.properties.name]?`hsl(${215-Math.sqrt(PL[x.properties.name].n/max)*205} 75% ${34+Math.sqrt(PL[x.properties.name].n/max)*20}%)`:'var(--land)'}" d="${path(x)}"/>`).join('')}${f.filter(x=>PL[x.properties.name]).map(x=>{const n2=x.properties.name,[a,b]=pr(center[n2]||d3.geoCentroid(x)),r=5+Math.sqrt(PL[n2].n/max)*16;return`<g data-l="${n2}"><circle cx="${a}" cy="${b}" r="${r}"/><text x="${a}" y="${b+4}">${PL[n2].n}</text><title>${n2}</title></g>`}).join('')}</svg>`;
-  setTimeout(()=>{id('world').insertAdjacentHTML?.('beforeend',`<div class="rank"><small>Most mentioned</small>${Object.keys(PL).sort((a,b)=>PL[b].n-PL[a].n).slice(0,8).map(k=>`<button data-l="${esc(k)}">${esc(k)} <b>${PL[k].n}</b></button>`).join('')}</div>`);$('[data-l]').forEach(g=>g.onclick=()=>pick(g.dataset.l))});
+  id('world').innerHTML=`<svg class="wm" viewBox="0 0 960 480"><path class="sea" d="${path({type:'Sphere'})}"/><path class="grat" d="${path(d3.geoGraticule10())}"/>${f.map(x=>`<path style="fill:${PL[x.properties.name]?`rgba(56,189,248,${.25+Math.sqrt(PL[x.properties.name].n/max)*.65})`:'#172238'}" d="${path(x)}"/>`).join('')}${f.filter(x=>PL[x.properties.name]).map(x=>{const n2=x.properties.name,[a,b]=pr(center[n2]||d3.geoCentroid(x)),r=5+Math.sqrt(PL[n2].n/max)*16;return`<g data-l="${n2}"><circle class="pulse" cx="${a}" cy="${b}" r="${r}"/><circle cx="${a}" cy="${b}" r="${r}"/><text x="${a}" y="${b+4}">${PL[n2].n}</text><title>${n2}</title></g>`}).join('')}</svg>`;
+  setTimeout(()=>{id('world').insertAdjacentHTML?.('beforeend',`<div class="rank"><small>Most mentioned</small>${Object.keys(PL).sort((a,b)=>PL[b].n-PL[a].n).slice(0,8).map(k=>`<button data-l="${esc(k)}"><span>${esc(k)}</span><i style="width:${Math.sqrt(PL[k].n/max)*100}%"></i><b>${PL[k].n}</b></button>`).join('')}</div>`);$('[data-l]').forEach(g=>g.onclick=()=>pick(g.dataset.l))});
   const pick=k=>{id('place').innerHTML=`<h3>${esc(k)}</h3>`+PL[k].l.map(h=>`<article><a href="${esc(h[1])}" target="_blank" rel="noopener">${esc(h[0])}</a><br><small>${esc(h[2])}</small></article>`).join('')};
   $('[data-l]').forEach(g=>g.onclick=()=>pick(g.dataset.l));
   const top=Object.keys(PL).sort((a,b)=>PL[b].n-PL[a].n)[0];if(top)pick(top);
@@ -1136,6 +1147,8 @@ for(const [q,t] of [['.dash .lead','Publisher RSS feeds'],['.dash section:nth-ch
 document.querySelectorAll('[data-page="outlook"] .box').forEach(b=>{if(!b.dataset.src&&!b.querySelector('[data-src]')&&!b.id)b.dataset.src='Yahoo Finance · FRED · publisher feeds'});
 for(const [q,t,live] of [['#hs','Hyperliquid',1],['#tm','Hyperliquid',1],['#lines','Hyperliquid',1],['#cex','Binance · OKX · Bybit · Coinbase',1],['#hl','Hyperliquid',1],['#dex','DexScreener',1],['#moves','Kalshi · Polymarket'],['#pm','Kalshi · Polymarket'],['#ptop','Kalshi · Polymarket'],['#tiles','Yahoo Finance'],['#big','Yahoo Finance'],['#scr','Yahoo Finance']]){const el=document.querySelector(q),box=el&&(['#cex','#hl','#dex','#ptop','#scr'].includes(q)?el.parentElement:el);if(box){box.dataset.src=(live?'LIVE · ':'SNAPSHOT · ')+t;if(live)box.dataset.live=1}}
 if('IntersectionObserver' in window){const io=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.05});$('.box,.ch').forEach(x=>{x.classList.add('rv');io.observe(x)})}
+function mctab(k){$('[data-mc]').forEach(p=>p.hidden=p.dataset.mc!==k);$('[data-j]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.j===k))}
+$('[data-j]').forEach(b=>b.onclick=()=>mctab(b.dataset.j));mctab('bias');
 function show(){
  const v=['market','macro','outlook'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
