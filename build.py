@@ -331,6 +331,15 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 .gh{position:absolute;background:#163c33;color:#fff;font:600 12px/22px 'IBM Plex Sans';padding:0 6px;overflow:hidden;white-space:nowrap}
 .tl{position:absolute;display:grid;place-content:center;text-align:center;overflow:hidden;color:#fff;border:1px solid var(--bg);line-height:1.15;white-space:nowrap} .tl small{color:#fffc;font-size:.65em}
 .ln{width:100%;height:auto;fill:none;stroke-width:1.6;margin-top:.5rem} .ln text{fill:var(--dim);stroke:none;font-size:13px} .zero{stroke:var(--dim)}
+/* polish */
+h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{background:linear-gradient(180deg,light-dark(#fff,#141c2a),var(--card));border-radius:12px;box-shadow:0 8px 24px #0003}
+.box table td,.box table th{white-space:nowrap;padding:.5rem .6rem} .grid{grid-template-columns:repeat(auto-fit,minmax(min(34rem,100%),1fr))} .row{padding-block:.15rem}
+.charts.two{grid-template-columns:repeat(auto-fit,minmax(min(40rem,100%),1fr))} .chart{margin:0} .ct{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;border-bottom:1px solid var(--l);padding-bottom:.6rem} .ct h3{text-transform:uppercase;letter-spacing:.1em;font-size:.9rem;margin:0}
+.ln{touch-action:pan-y;stroke-width:1.8;stroke-linejoin:round} .ln text{font-family:'IBM Plex Sans';font-size:12px} .gl{stroke-dasharray:2 5} .cr{stroke:var(--dim);stroke-dasharray:4 3}
+.legend{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;font-size:13px;border-top:1px solid var(--l);padding-top:.6rem;min-height:2.4rem} .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:.4rem}
+.moves{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr));gap:.8rem;margin-bottom:1rem} .mv{margin:0;position:relative;display:flex;flex-direction:column;gap:.3rem} .mv>small{padding-right:2rem} .mv h3{margin:0;flex:1} .mv strong{font-size:1.5rem}
+.src{font:700 11px/18px 'IBM Plex Sans';width:18px;display:inline-block;text-align:center;border-radius:4px;color:#06251c;background:#2ee6bd} .src.P{background:#8fb4ff} .mv .src{position:absolute;top:.8rem;right:.8rem}
+.pbar{display:block;height:5px;min-width:7rem;background:var(--l);border-radius:9px;overflow:hidden} .pbar i{display:block;height:100%}
 </style>
 <div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="brief">Briefing</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button></div></nav>
@@ -346,7 +355,7 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 <div data-page="market"><div class="row" id="mk"><button data-k="tape">The Tape</button><button data-k="scr">Screener</button><button data-k="pred">Predictions</button></div>
 <div data-mk="tape"><div class="tiles" id="hs"></div><div class="tm" id="tm">Loading Hyperliquid…</div><small>Tile size follows 24h volume (compressed); colour is the 24h move. Hyperliquid perpetuals, not exchange closing prices.</small>
 <div class="row" id="tr"></div><div class="charts two" id="lines"></div></div>
-<div data-mk="pred"><div class="row" id="ps"></div><h3>Biggest moves</h3><div class="grid" id="moves"></div><div class="tm" id="pm"></div><small>Size is 24h volume plus open interest; colour is the current price. Snapshot from the last site update.</small></div>
+<div data-mk="pred"><div class="tiles" id="pstat"></div><h3>Biggest moves</h3><div class="moves" id="moves"></div><div class="row" id="ps"></div><div class="tm" id="pm"></div><small>Kalshi (K) and Polymarket (P) combined. Size is 24h volume plus depth; colour is the current price. Snapshot from the last site update.</small><div class="box scroll"><h3>Most traded</h3><table id="ptop"></table></div></div>
 <div data-mk="scr"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
 <div class="row" id="cls"></div><div class="box scroll"><table class="scr" id="scr"></table></div>
 <h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div><div class="box wide"><h3>Most active DEX pairs</h3><div id="dex"></div></div></div></div></div>
@@ -392,7 +401,7 @@ async function dex(){
  try{
   const [meta,ctx]=await J('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"type":"metaAndAssetCtxs"}'});
   const l=meta.universe.map((u,i)=>({c:u.name,...ctx[i]})).sort((a,b)=>b.dayNtlVlm-a.dayNtlVlm).slice(0,10);
-  id('hl').innerHTML=table(['Perp','Harga','24h','Funding/hr','OI'],l.map(x=>[esc(x.c),n(x.markPx,4),pc((x.markPx/x.prevDayPx-1)*100),(x.funding*100).toFixed(4)+'%','$'+big(x.openInterest*x.markPx)]));
+  id('hl').innerHTML=table(['Perp','Price','24h','Funding/hr','OI'],l.map(x=>[esc(x.c),n(x.markPx,4),pc((x.markPx/x.prevDayPx-1)*100),(x.funding*100).toFixed(4)+'%','$'+big(x.openInterest*x.markPx)]));
  }catch(e){id('hl').innerHTML=table([],[])}
  const res=await Promise.allSettled(['SOL/USDC','WETH/USDC','WBTC/USDC'].map(q=>J('https://api.dexscreener.com/latest/dex/search?q='+q)));
  const pairs=res.flatMap(r=>r.value?.pairs||[]).filter(p=>p.liquidity?.usd>1e6).sort((a,b)=>b.volume.h24-a.volume.h24).slice(0,12);
@@ -724,37 +733,62 @@ async function tape(){
   lines();
  }catch(e){id('tm').textContent='Hyperliquid is unavailable from this network.'}
 }
-const PAL=['#e5484d','#f59e0b','#4f8fd6','#14b8a6','#c267b5'],CSV={};
+const PAL=['#ff5d6c','#ffb020','#5aa2ff','#2ee6bd','#c58cff'],CSV={};
+const nice=(lo,hi)=>{const r=(hi-lo)/4||1,m=10**Math.floor(Math.log10(r)),st=[1,2,2.5,5,10].find(x=>x*m>=r)*m,o=[];for(let v=Math.ceil(lo/st)*st;v<=hi+st/100;v+=st)o.push(v);return o};
+const sign=v=>(v>0?'+':'')+v.toFixed(2)+'%';
+const when=t=>new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
 async function lines(){
  id('tr').innerHTML=[[1,'24 hours'],[7,'7 days']].map(([v,l])=>`<button data-t="${v}" aria-pressed="${v===tspan}">${l}</button>`).join('');
  $('[data-t]').forEach(b=>b.onclick=()=>{tspan=+b.dataset.t;lines()});
- const names=t=>(THEME.find(x=>x[0]===t)[1]).split(' ');
+ const names=t=>THEME.find(x=>x[0]===t)[1].split(' ');
  const sets={Stocks:m=>m.x&&['AI and cloud','Semiconductors','Memory','Big tech'].some(t=>names(t).includes(m.n)),Indices:m=>m.x&&names('Indices').includes(m.n),Commodities:m=>m.x&&[...names('Metals'),...names('Energy')].includes(m.n),Crypto:m=>!m.x};
- const end=Date.now(),span=tspan;
- const panels=await Promise.all(Object.entries(sets).map(async([title,f])=>{
+ const end=Date.now(),span=tspan,t0=end-span*864e5;
+ const panels=(await Promise.all(Object.entries(sets).map(async([title,f])=>{
   const list=mkts.filter(f).sort((a,b)=>b.vol-a.vol).slice(0,5);
-  const got=(await Promise.allSettled(list.map(m=>hl({type:'candleSnapshot',req:{coin:m.coin,interval:span>1?'1h':'15m',startTime:end-span*864e5,endTime:end}})))).map((r,i)=>r.value?.length>1?{...list[i],t:r.value.map(k=>k.t),v:r.value.map(k=>(k.c/r.value[0].o-1)*100)}:null).filter(Boolean);
-  return[title,got];
- }));
+  const res=await Promise.allSettled(list.map(m=>hl({type:'candleSnapshot',req:{coin:m.coin,interval:span>1?'1h':'15m',startTime:t0,endTime:end}})));
+  return{title,l:res.map((r,i)=>r.value?.length>1?{...list[i],t:r.value.map(k=>k.t),v:r.value.map(k=>(k.c/r.value[0].o-1)*100)}:null).filter(Boolean)};
+ }))).filter(p=>p.l.length);
  if(span!==tspan)return;
- id('lines').innerHTML=panels.filter(p=>p[1].length).map(([title,l])=>{
-  CSV[title]='time,'+l.map(m=>m.n).join(',')+'\n'+l[0].t.map((t,i)=>new Date(t).toISOString()+','+l.map(m=>m.v[i]?.toFixed(3)??'').join(',')).join('\n');
-  const all=l.flatMap(m=>m.v).concat(0),lo=Math.min(...all),sp=Math.max(...all)-lo||1,t0=end-span*864e5,Y=v=>290-(v-lo)/sp*280,X=t=>Math.max(0,(t-t0)/(end-t0)*700);
-  const rank=[...l].sort((a,b)=>b.v.at(-1)-a.v.at(-1));let prev=-20;
-  const tags=rank.map(m=>{prev=Math.max(Y(m.v.at(-1)),prev+18);return`<text x="710" y="${prev+4}" style="fill:${PAL[l.indexOf(m)]}">${esc(m.n)} ${m.v.at(-1)>0?'+':''}${m.v.at(-1).toFixed(2)}%</text>`}).join('');
-  return `<div class="box"><div class="head"><h3>${title}</h3><button data-x="${title}">Export CSV</button></div><small>${esc(rank[0].n)} ${pc(rank[0].v.at(-1))} leads · ${esc(rank.at(-1).n)} ${pc(rank.at(-1).v.at(-1))} lags</small><svg class="ln" viewBox="0 0 850 310">${[0,.25,.5,.75,1].map(f=>`<line class="gl" x1="0" x2="700" y1="${290-f*280}" y2="${290-f*280}"/><text x="2" y="${286-f*280}">${(lo+f*sp).toFixed(1)}%</text>`).join('')}<line class="zero" x1="0" x2="700" y1="${Y(0)}" y2="${Y(0)}"/>${l.map((m,i)=>`<path class="draw" pathLength="1" style="stroke:${PAL[i]}" d="${m.v.map((v,j)=>`${j?'L':'M'}${X(m.t[j]).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}"/>`).join('')}${tags}</svg></div>`}).join('');
+ panels.forEach(p=>{
+  const all=p.l.flatMap(m=>m.v).concat(0),pad=(Math.max(...all)-Math.min(...all))*.08||1;
+  p.lo=Math.min(...all)-pad;p.hi=Math.max(...all)+pad;
+  p.l.forEach((m,i)=>m.c=PAL[i]);p.rank=[...p.l].sort((a,b)=>b.v.at(-1)-a.v.at(-1));
+  CSV[p.title]='time,coin,change_pct\n'+p.l.flatMap(m=>m.t.map((t,i)=>`${new Date(t).toISOString()},${m.n},${m.v[i].toFixed(3)}`)).join('\n');
+ });
+ const X=t=>Math.max(0,Math.min(1,(t-t0)/(end-t0)))*740,Y=(p,v)=>300-(v-p.lo)/(p.hi-p.lo)*290;
+ id('lines').innerHTML=panels.map((p,k)=>{
+  let prev=-30;const lead=p.rank[0],d=m=>m.v.map((v,j)=>`${j?'L':'M'}${X(m.t[j]).toFixed(1)} ${Y(p,v).toFixed(1)}`).join('');
+  return `<div class="box chart"><div class="ct"><div><h3>${p.title}</h3><small>${esc(lead.n)} ${pc(lead.v.at(-1))} leads · ${esc(p.rank.at(-1).n)} ${pc(p.rank.at(-1).v.at(-1))} lags</small></div><button data-x="${p.title}">Export CSV</button></div>
+  <svg class="ln" data-c="${k}" viewBox="0 0 860 330"><defs><linearGradient id="lg${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lead.c}" stop-opacity=".25"/><stop offset="1" stop-color="${lead.c}" stop-opacity="0"/></linearGradient></defs>
+  ${nice(p.lo,p.hi).map(v=>`<line class="${Math.abs(v)<1e-9?'zero':'gl'}" x1="0" x2="740" y1="${Y(p,v)}" y2="${Y(p,v)}"/><text x="4" y="${Y(p,v)-4}">${+v.toFixed(2)}%</text>`).join('')}
+  <path d="${d(lead)}L${X(lead.t.at(-1))} 300L${X(lead.t[0])} 300Z" style="fill:url(#lg${k});stroke:none"/>
+  ${p.l.map(m=>`<path class="draw" pathLength="1" style="stroke:${m.c}" d="${d(m)}"/><circle cx="${X(m.t.at(-1))}" cy="${Y(p,m.v.at(-1))}" r="3.5" style="fill:${m.c}"/>`).join('')}
+  ${p.rank.map(m=>{prev=Math.max(Y(p,m.v.at(-1)),prev+22);return`<rect x="748" y="${prev-10}" width="110" height="20" rx="4" style="fill:${m.c};opacity:.16"/><text x="754" y="${prev+4}" style="fill:${m.c};font-weight:600">${esc(m.n)} ${m.v.at(-1).toFixed(1)}%</text>`}).join('')}
+  ${[0,.5,1].map(f=>`<text x="${f*740}" y="322" text-anchor="${['start','middle','end'][f*2]}">${when(t0+f*(end-t0))}</text>`).join('')}<line class="cr" y1="0" y2="300" x1="-9" x2="-9"/></svg>
+  <div class="legend" id="lv${k}">${p.rank.map(m=>`<span><i style="background:${m.c}"></i>${esc(m.n)} <small>$${big(m.vol)}</small></span>`).join('')}</div></div>`}).join('');
  $('[data-x]').forEach(b=>b.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([CSV[b.dataset.x]],{type:'text/csv'}));a.download=b.dataset.x+'.csv';a.click()});
+ $('[data-c]').forEach(svg=>{if(!svg.dataset.c||svg.tagName!=='svg')return;const k=+svg.dataset.c,p=panels[k],legend=id('lv'+k).innerHTML;
+  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),x=Math.max(0,Math.min(740,(e.clientX-r.left)/r.width*860)),t=t0+x/740*(end-t0),cr=svg.querySelector('.cr');cr.setAttribute('x1',x);cr.setAttribute('x2',x);
+   id('lv'+k).innerHTML=`<b>${when(t)}</b>`+p.rank.map(m=>{let i=m.t.findIndex(v=>v>t);i=i<0?m.v.length-1:Math.max(0,i-1);return`<span><i style="background:${m.c}"></i>${esc(m.n)} ${sign(m.v[i])}</span>`}).join('')};
+  svg.onpointerleave=()=>{id('lv'+k).innerHTML=legend;svg.querySelector('.cr').setAttribute('x1',-9);svg.querySelector('.cr').setAttribute('x2',-9)};
+ });
 }
-let psrc='Kalshi';
+const BUCKET=[['Economics',/econom|fed|inflation|rate|financ|compan|business/i],['Politics',/politic|election|trump|government/i],['Crypto',/crypto|bitcoin|ethereum/i],['Sports',/sport|nfl|nba|soccer|football|tennis|f1/i],['Tech and science',/tech|science|\bai\b|space/i],['World',/world|geopolit|war|middle east|ukraine/i],['Culture',/entertain|culture|movie|music|award/i],['Climate',/climate|weather/i]];
+let pcat='All';
 function preds(){
- id('ps').innerHTML=['Kalshi','Polymarket'].map(x=>`<button data-q="${x}" aria-pressed="${x===psrc}">${x}</button>`).join('');
- $('[data-q]').forEach(b=>b.onclick=()=>{psrc=b.dataset.q;preds()});
- const l=PRED.filter(m=>m.src===psrc);
- if(!l.length){id('pm').textContent=psrc+' data is unavailable in this update.';id('moves').innerHTML='';return}
- const seen=new Set();
- id('moves').innerHTML=[...l].sort((a,b)=>Math.abs(b.d)*Math.log(b.vol+b.oi+2)-Math.abs(a.d)*Math.log(a.vol+a.oi+2)).filter(m=>!seen.has(m.ev)&&seen.add(m.ev)).slice(0,8).map(m=>`<div class="box"><small>${esc(m.ev)}</small><h3>${esc(m.name)}</h3><b>${m.p}¢</b> <span class="${m.d<0?'down':'up'}">${m.d<0?'▼':'▲'} ${Math.abs(m.d)}</span> <small>$${big(m.vol)} 24h</small></div>`).join('');
- const gs={};l.forEach(m=>(gs[m.cat]=gs[m.cat]||[]).push({...m,w:Math.sqrt(m.vol+m.oi/10)+1,tip:`${m.ev}: ${m.name} ${m.p}¢`}));
- treemap('pm',Object.entries(gs).map(([name,items])=>({name,items})),i=>`hsl(${i.p*1.3} 60% 38%)`,i=>`<b>${esc(i.name)}</b><small>${i.p}¢</small>`);
+ const data=PRED.map(m=>({...m,cat:(BUCKET.find(b=>b[1].test(m.cat))||BUCKET.find(b=>b[1].test(m.ev))||['Other'])[0]}));
+ if(!data.length){id('pm').textContent='Prediction market data is unavailable in this update.';return}
+ const cats=['All',...new Set(data.map(m=>m.cat))],l=data.filter(m=>pcat==='All'||m.cat===pcat),badge=m=>`<em class="src ${m.src[0]}">${m.src[0]}</em>`;
+ const move=m=>`<span class="${m.d<0?'down':m.d>0?'up':''}">${m.d<0?'▼':m.d>0?'▲':'■'} ${Math.abs(m.d)}</span>`,hue=m=>`hsl(${m.p*1.35} 62% 40%)`,bar=m=>`<span class="pbar"><i style="width:${m.p}%;background:${hue(m)}"></i></span>`;
+ const tile=(k,v)=>`<div><small>${k}</small><b>${v}</b></div>`;
+ id('pstat').innerHTML=tile('Markets',l.length)+tile('24h volume','$'+big(l.reduce((t,m)=>t+m.vol,0)))+tile('Moving up',l.filter(m=>m.d>0).length)+tile('Moving down',l.filter(m=>m.d<0).length);
+ id('ps').innerHTML=cats.map(c=>`<button data-q="${c}" aria-pressed="${c===pcat}">${c}</button>`).join('');
+ const seen=new Set(),rank=m=>Math.abs(m.d)*Math.log(m.vol+m.oi+2);
+ id('moves').innerHTML=[...l].sort((a,b)=>rank(b)-rank(a)).filter(m=>!seen.has(m.ev)&&seen.add(m.ev)).slice(0,8).map(m=>`<div class="box mv">${badge(m)}<small>${esc(m.ev)}</small><h3>${esc(m.name)}</h3><div><strong>${m.p}¢</strong> ${move(m)} <small>$${big(m.vol)} 24h</small></div>${bar(m)}</div>`).join('');
+ const gs={};l.forEach(m=>(gs[m.cat]=gs[m.cat]||[]).push({...m,w:Math.sqrt(m.vol+m.oi/10)+1,tip:`${m.src} | ${m.ev}: ${m.name} ${m.p}¢`}));
+ treemap('pm',Object.entries(gs).map(([name,items])=>({name,items})),hue,i=>`<b>${esc(i.name)}</b><small>${i.p}¢ · ${i.src[0]}</small>`);
+ id('ptop').innerHTML='<tr><th>Market</th><th>Source</th><th>Price</th><th>Move</th><th>Probability</th><th>24h volume</th></tr>'+[...l].sort((a,b)=>b.vol-a.vol).slice(0,15).map(m=>`<tr><td><b>${esc(m.name)}</b><br><small>${esc(m.ev)}</small></td><td>${badge(m)}</td><td>${m.p}¢</td><td>${move(m)}</td><td>${bar(m)}</td><td>$${big(m.vol)}</td></tr>`).join('');
+ $('[data-q]').forEach(b=>b.onclick=()=>{pcat=b.dataset.q;preds()});
 }
 let mk='tape';
 function mtab(k){mk=k;$('[data-mk]').forEach(p=>p.hidden=p.dataset.mk!==k);$('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k))}
