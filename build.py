@@ -238,6 +238,15 @@ def predictions():
         top += sorted((x for x in out if x["src"] == src and 1 < x["p"] < 99 and x["vol"] + x["oi"] > 0), key=lambda x: -(x["vol"] + x["oi"] / 10))[:220]
     return json.dumps(top).replace("<", "\\u003c")
 
+for cat, extra in {
+ "World": {"NYT World": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "NPR World": "https://feeds.npr.org/1004/rss.xml", "DW": "https://rss.dw.com/rdf/rss-en-world"},
+ "Politics": {"BBC Politics": "https://feeds.bbci.co.uk/news/politics/rss.xml", "The Hill": "https://thehill.com/news/feed/"},
+ "Economy and markets": {"MarketWatch": "https://feeds.content.dowjones.io/public/rss/mw_topstories", "Yahoo Finance": "https://finance.yahoo.com/news/rssindex"},
+ "Crypto": {"Cointelegraph": "https://cointelegraph.com/rss", "The Block": "https://www.theblock.co/rss.xml"},
+ "Tech & AI": {"Wired": "https://www.wired.com/feed/tag/ai/latest/rss", "MIT Tech Review": "https://www.technologyreview.com/feed/"},
+}.items():
+    CATS.setdefault(cat, {}).update(extra)
+
 def render(data, failed):
     load_market()
     load_macro()
@@ -258,7 +267,7 @@ def render(data, failed):
                     + (f'<details><summary>{len(g)-1} related stories</summary><ul>' + "".join(f"<li>{src(i)} {a(i)}</li>" for i in g[1:6]) + "</ul></details>" if len(g) > 1 else "")
                     + "</article>" for g in groups[5:13])
     chips = "".join(f'<button data-c="{E(c)}">{E(c)}</button>' for c in data)
-    run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:15]) + "</section>" for c, v in data.items() if v)
+    run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:60]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
         "TREND": trend, "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
@@ -340,18 +349,21 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 .moves{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr));gap:.8rem;margin-bottom:1rem} .mv{margin:0;position:relative;display:flex;flex-direction:column;gap:.3rem} .mv>small{padding-right:2rem} .mv h3{margin:0;flex:1} .mv strong{font-size:1.5rem}
 .src{font:700 11px/18px 'IBM Plex Sans';width:18px;display:inline-block;text-align:center;border-radius:4px;color:#06251c;background:#2ee6bd} .src.P{background:#8fb4ff} .mv .src{position:absolute;top:.8rem;right:.8rem}
 .pbar{display:block;height:5px;min-width:7rem;background:var(--l);border-radius:9px;overflow:hidden} .pbar i{display:block;height:100%}
+.run{margin-top:2rem} .run section{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(24rem,100%),1fr));gap:.8rem} .run section h2{grid-column:1/-1;margin:1.2rem 0 0}
+.run article{display:flex;flex-direction:column;gap:.5rem;background:var(--card);border:1px solid var(--l);border-radius:12px;padding:1rem} .run article>div:first-child{flex:1}
+#more{display:block;margin:1.5rem auto}
 </style>
 <div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Light / dark</button></div></div>
-<nav><div class="w row"><button data-v="today">Today</button><button data-v="brief">Briefing</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button></div></nav>
+<nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button></div></nav>
 <main class="w">
 <div data-page="today">@@SHORT@@<div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
 <div class="hero">@@COVER@@<div><em>Today's focus</em><h1>@@LEADH@@</h1></div></div><div class="top4">@@TOP@@</div>
 <div class="cols"><div>
 <div class="box lead"><h2>Lead story</h2><p>@@LEADP@@</p>@@LEADS@@<p><b>Coverage:</b> @@COUNT@@</p><ul>@@OLDER@@</ul></div>
 
-<h2>Latest</h2>@@WIRES@@</div>
-<aside>@@ODDS@@<section class="box"><h2>Upcoming events</h2><div id="agenda"></div></section></aside></div></div>
-<div data-page="brief" class="run"><div class="row"><button data-c="">All</button>@@CHIPS@@</div><p><small>Tone and notes are generated from keywords. They can be wrong and are not investment advice.</small></p><div class="nums">@@PULSE@@</div><p><input id="q" type="search" placeholder="Search headlines" aria-label="Search headlines"></p>@@RUN@@</div>
+</div>
+<aside>@@ODDS@@<section class="box"><h2>Upcoming events</h2><div id="agenda"></div></section></aside></div>
+<div class="run"><h2>All news</h2><div class="row"><button data-c="">All</button>@@CHIPS@@</div><p><small>Tone and notes are generated from keywords. They can be wrong and are not investment advice.</small></p><div class="nums">@@PULSE@@</div><p><input id="q" type="search" placeholder="Search headlines" aria-label="Search headlines"></p>@@RUN@@<button id="more">Load more</button></div></div>
 <div data-page="market"><div class="row" id="mk"><button data-k="tape">The Tape</button><button data-k="scr">Screener</button><button data-k="pred">Predictions</button></div>
 <div data-mk="tape"><div class="tiles" id="hs"></div><div class="tm" id="tm">Loading Hyperliquid…</div><small>Tile size follows 24h volume (compressed); colour is the 24h move. Hyperliquid perpetuals, not exchange closing prices.</small>
 <div class="row" id="tr"></div><div class="charts two" id="lines"></div></div>
@@ -794,20 +806,22 @@ let mk='tape';
 function mtab(k){mk=k;$('[data-mk]').forEach(p=>p.hidden=p.dataset.mk!==k);$('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k))}
 $('[data-k]').forEach(b=>b.onclick=()=>mtab(b.dataset.k));mtab(mk);preds();
 function show(){
- const v=['brief','market','macro','outlook'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
+ const v=['market','macro','outlook'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
  $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(done[v])return;done[v]=1;
  if(v==='market'){tape();setInterval(()=>{if(mk==='tape'&&location.hash==='#market')tape()},120000);cex();dex();setInterval(()=>{if(!id('heat').closest('[data-page]').hidden){cex();dex()}},60000)}
  
 }
+let lim=8;
 function filter(){
  const k=id('q').value.toLowerCase();
- $('[data-cat]').forEach(s=>{let n=0;s.querySelectorAll('article').forEach(x=>{x.hidden=!x.textContent.toLowerCase().includes(k);if(!x.hidden)n++});s.hidden=!n||(cat&&s.dataset.cat!==cat)});
- $('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===cat));
+ $('[data-cat]').forEach(s=>{let n=0;s.querySelectorAll('article').forEach(x=>{x.hidden=!x.textContent.toLowerCase().includes(k);if(!x.hidden&&++n>(cat?lim*4:lim))x.hidden=true});s.hidden=!n||(cat&&s.dataset.cat!==cat)});
+ $('button[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===cat));
 }
 $('[data-v]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.v;scrollTo(0,0)});
-$('[data-c]').forEach(b=>b.onclick=()=>{cat=b.dataset.c;filter()});
+$('button[data-c]').forEach(b=>b.onclick=()=>{cat=b.dataset.c;lim=8;filter()});
+id('more').onclick=()=>{lim+=8;filter()};
 id('q').oninput=filter;
 id('theme').onclick=()=>{try{localStorage.setItem('light',get()==='1'?'0':'1')}catch(e){}location.reload()};
 macro();fredview();bigChart();screener();onhashchange=show;calendar();show();filter();prices();setInterval(prices,120000);
@@ -862,7 +876,7 @@ def main():
                 got = fetch(name, url)
                 if not got:
                     raise ValueError("kosong")
-                data[cat] += got[:15]
+                data[cat] += got[:30]
             except Exception as ex:
                 print(f"{name}: {ex}", file=sys.stderr)
                 failed.append(name)
