@@ -519,6 +519,25 @@ def sources():
     rows = [("Market and data APIs", apis)] + [(c, [(n, "https://" + u.split("/")[2]) for n, u in f.items()]) for c, f in CATS.items()]
     return "".join(f"<div><b>{E(c)}</b>" + "".join(link_(n, u) for n, u in l) + "</div>" for c, l in rows)
 
+def compare():
+    out = {}
+    for name, sym in (("S&P 500","^GSPC"),("QQQ","QQQ"),("Gold","GC=F"),("Brent oil","BZ=F"),("BTC","BTC-USD"),("ETH","ETH-USD")):
+        try:
+            r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/" + requests.utils.quote(sym), params={"range": "1y", "interval": "1d"}, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+            r.raise_for_status()
+            j = r.json()["chart"]["result"][0]
+            out[name] = {datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d"): c for t, c in zip(j["timestamp"], j["indicators"]["quote"][0]["close"]) if c}
+        except Exception as ex:
+            print("compare", name, ex, file=sys.stderr)
+    try:
+        now = int(time.time() * 1000)
+        r = requests.post("https://api.hyperliquid.xyz/info", timeout=20, json={"type": "candleSnapshot", "req": {"coin": "HYPE", "interval": "1d", "startTime": now - 370 * 86400000, "endTime": now}})
+        r.raise_for_status()
+        out["HYPE"] = {datetime.fromtimestamp(k["t"] / 1000, timezone.utc).strftime("%Y-%m-%d"): float(k["c"]) for k in r.json()}
+    except Exception as ex:
+        print("compare HYPE", ex, file=sys.stderr)
+    return json.dumps(out)
+
 def render(data, failed):
     load_market()
     load_macro()
@@ -544,7 +563,7 @@ def render(data, failed):
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:200]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"BRIEF": brief, "BFCH": bfch, "DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
-        "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "SOURCES": sources(), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "CMP": compare(), "SOURCES": sources(), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} articles from {len({i[1] for i in lead})} sources", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
         "ODDS": f"<section class='box'><h2>Polymarket odds</h2><ul>{o}</ul><em>Market prices at last update, not certainties.</em></section>" if o else ""}
@@ -674,6 +693,10 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 [data-page="outlook"] .box{border-top:2px solid var(--a)} [data-page="outlook"] h3{text-transform:uppercase;font-size:.85rem;letter-spacing:.1em}
 .wm .sea{fill:light-dark(#eaf1fb,#0b1426);stroke:var(--l)} .wm .grat{fill:none;stroke:var(--l);stroke-width:.4} .wm circle{fill:#fff;fill-opacity:.92;stroke:#ff6b4a;stroke-width:3} .wm text{fill:#111} .wm g:hover circle{stroke-width:7}
 .rank{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center} .rank b{color:#ff8a65}
+.grid>.box:has(#fredview){grid-column:1/-1} #fredview *{animation:none!important} .frow{display:grid;grid-template-columns:minmax(0,1fr) 5rem 5.5rem;gap:.5rem;align-items:center;padding:.4rem 0;border-bottom:1px solid var(--l);font-size:12px} .frow small{display:block} .frow>span:last-child{text-align:right} .frow .sp{width:5rem!important}
+.fcard,.fgrid>div{min-width:0;overflow:hidden} #fredview .bias{grid-template-columns:4.5rem minmax(0,1fr) 3rem}
+.leg i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:.4rem} .leg[aria-pressed=true]{background:var(--card);color:var(--fg);border-color:var(--c)} .leg[aria-pressed=false]{opacity:.45} .cor td,.cor th{text-align:center!important}
+.grid:has(#cex){grid-template-columns:repeat(auto-fit,minmax(min(34rem,100%),1fr));align-items:start}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button></div></nav>
@@ -690,7 +713,7 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 <div data-mk="pred"><div class="tiles" id="pstat"></div><h3>Biggest moves</h3><div class="moves" id="moves"></div><div class="row" id="ps"></div><div class="tm" id="pm"></div><small>Kalshi (K) and Polymarket (P) combined. Size is 24h volume plus depth; colour is the current price. Snapshot from the last site update.</small><div class="box scroll"><h3>Most traded</h3><table id="ptop"></table></div></div>
 <div data-mk="scr"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
 <input id="sq" type="search" placeholder="Search the screener" aria-label="Search the screener"><div class="row" id="cls"></div><div class="box scroll"><table class="scr" id="scr"></table></div>
-<h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div><div class="box wide"><h3>Most active DEX pairs</h3><div id="dex"></div></div></div></div></div>
+<h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div></div></div></div>
 <div data-page="macro">@@BRIEF@@<h2>Where assets lean after the latest FRED data</h2>
 <div class="tiles" id="msum"></div><div class="mwrap"><div id="flow"></div><div class="box" id="why"></div></div>
 <div class="box"><h3>US Treasury yield curve</h3><div id="curve"></div></div><div class="box"><h3>Bitcoin vs US M2 money supply</h3><div id="bm"></div></div>
@@ -714,37 +737,30 @@ function card(name,price,ch,p,note){
  return `<div class="${ch<0?'down':'up'}"><small>${name}</small><strong>${n(price)}</strong>${pc(ch)}<svg viewBox="0 0 100 34" preserveAspectRatio="none"><polyline vector-effect="non-scaling-stroke" points="${pts}"/></svg><small>${note}</small></div>`;
 }
 async function prices(){
- const out=IDX.map(x=>card(x[0],x[1],x[2],x[3],''));
+ const out=IDX.map(x=>card(x[0],x[1],x[2],x[3],'Yahoo Finance · snapshot'));
  for(const c of ['BTC','ETH'])try{
   const [t,k]=await Promise.all([J(`${BN}ticker/24hr?symbol=${c}USDT`),J(`${BN}klines?symbol=${c}USDT&interval=1h&limit=48`)]);
-  out.push(card(c,t.lastPrice,+t.priceChangePercent,k.map(x=>+x[4]),''));
+  out.push(card(c,t.lastPrice,+t.priceChangePercent,k.map(x=>+x[4]),'Binance · live'));
  }catch(e){out.push(`<div><small>${c}</small><br>Unavailable</div>`)}
  try{
   const k=await J('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin:'HYPE',interval:'1h',startTime:Date.now()-1728e5,endTime:Date.now()}})}),p=k.map(x=>+x.c);
-  out.push(card('HYPE',p.at(-1),(p.at(-1)/p[Math.max(0,p.length-25)]-1)*100,p,''));
+  out.push(card('HYPE',p.at(-1),(p.at(-1)/p[Math.max(0,p.length-25)]-1)*100,p,'Hyperliquid · live'));
  }catch(e){out.push('<div><small>HYPE</small><br>Unavailable</div>')}
  id('nums').innerHTML=out.join('');
 }
 async function cex(){
- const src=[c=>J(`${BN}ticker/price?symbol=${c}USDT`).then(d=>+d.price),
-  c=>J(`https://www.okx.com/api/v5/market/ticker?instId=${c}-USDT`).then(d=>+d.data[0].last),
-  c=>J(`https://api.bybit.com/v5/market/tickers?category=spot&symbol=${c}USDT`).then(d=>+d.result.list[0].lastPrice),
-  c=>J(`https://api.exchange.coinbase.com/products/${c}-USD/ticker`).then(d=>+d.price)];
- const rows=await Promise.all(['BTC','ETH','SOL'].map(async c=>{
-  const p=(await Promise.allSettled(src.map(f=>f(c)))).map(r=>r.value),ok=p.filter(Boolean);
-  return [c,...p.map(x=>x?n(x):'-'),ok.length>1?((Math.max(...ok)/Math.min(...ok)-1)*100).toFixed(3)+'%':'-'];
- }));
- id('cex').innerHTML=table(['Coin','Binance','OKX','Bybit','Coinbase (USD)','Spread'],rows);
+ const coins='BTC ETH SOL XRP BNB DOGE ADA AVAX LINK LTC BCH DOT NEAR UNI AAVE SUI APT ARB OP ATOM FIL ETC XLM HBAR INJ TIA PEPE SHIB TRX ZEC'.split(' ');
+ const r=await Promise.allSettled([J(BN+'ticker/price'),J('https://www.okx.com/api/v5/market/tickers?instType=SPOT'),J('https://api.bybit.com/v5/market/tickers?category=spot'),J('https://api.coinbase.com/v2/exchange-rates?currency=USD')]);
+ const map=(l,k,v)=>Object.fromEntries((l||[]).map(x=>[x[k],+x[v]]));
+ const B=map(r[0].value,'symbol','price'),O=map(r[1].value?.data,'instId','last'),Y=map(r[2].value?.result?.list,'symbol','lastPrice'),C=r[3].value?.data?.rates||{};
+ id('cex').innerHTML=table(['Coin','Binance','OKX','Bybit','Coinbase','Spread'],coins.map(c=>{const p=[B[c+'USDT'],O[c+'-USDT'],Y[c+'USDT'],C[c]?1/C[c]:0],ok=p.filter(Boolean);return ok.length?[c,...p.map(x=>x?n(x,x<1?6:2):'-'),ok.length>1?((Math.max(...ok)/Math.min(...ok)-1)*100).toFixed(2)+'%':'-']:null}).filter(Boolean));
 }
 async function dex(){
  try{
   const [meta,ctx]=await J('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"type":"metaAndAssetCtxs"}'});
-  const l=meta.universe.map((u,i)=>({c:u.name,...ctx[i]})).sort((a,b)=>b.dayNtlVlm-a.dayNtlVlm).slice(0,10);
+  const l=meta.universe.map((u,i)=>({c:u.name,...ctx[i]})).sort((a,b)=>b.dayNtlVlm-a.dayNtlVlm).slice(0,30);
   id('hl').innerHTML=table(['Perp','Price','24h','Funding/hr','OI'],l.map(x=>[esc(x.c),n(x.markPx,4),pc((x.markPx/x.prevDayPx-1)*100),(x.funding*100).toFixed(4)+'%','$'+big(x.openInterest*x.markPx)]));
  }catch(e){id('hl').innerHTML=table([],[])}
- const res=await Promise.allSettled(['SOL/USDC','WETH/USDC','WBTC/USDC'].map(q=>J('https://api.dexscreener.com/latest/dex/search?q='+q)));
- const pairs=res.flatMap(r=>r.value?.pairs||[]).filter(p=>p.liquidity?.usd>1e6).sort((a,b)=>b.volume.h24-a.volume.h24).slice(0,12);
- id('dex').innerHTML=table(['Pair','DEX / chain','Price USD','24h','Volume','Liquidity'],pairs.map(p=>[`<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.baseToken.symbol)}/${esc(p.quoteToken.symbol)}</a>`,esc(p.dexId+' / '+p.chainId),n(p.priceUsd),pc(p.priceChange?.h24||0),'$'+big(p.volume.h24),'$'+big(p.liquidity.usd)]));
 }
 // jadwal resmi 2027 (disusun 23 Des 2026; bisa berubah)
 function zoned(date,time,tz){const g=new Date(`${date}T${time}:00Z`);
@@ -936,34 +952,38 @@ function bm(){
  const full=r,best=[...Array(13).keys()].map(L=>[L,corr(pairs(L))]).sort((a,b)=>b[1]-a[1])[0];if(bmy)r=r.slice(-bmy*12);
  const X=i=>70+i/(r.length-1)*1030,bl=r.map(x=>Math.log(x.b)),ml=r.map(x=>x.m),sc=v=>{const lo=Math.min(...v),sp=Math.max(...v)-lo||1;return{f:x=>270-(x-lo)/sp*250,at:t=>lo+t*sp}},B=sc(bl),Mm=sc(ml);
  const d=f=>r.map((x,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${f(x).toFixed(1)}`).join(''),yoy=k=>pc((full.at(-1)[k]/full.at(-13)[k]-1)*100);
- id('bm').innerHTML=`<div class="kpis"><div><small>Bitcoin</small><b>$${n(full.at(-1).b,0)}</b>${yoy('b')} YoY</div><div><small>US M2</small><b>$${full.at(-1).m.toFixed(2)}T</b>${yoy('m')} YoY</div><div><small>Correlation (12M growth)</small><b>${corr(full).toFixed(2)}</b>at ${lag}M lead</div><div><small>Best fitting lead</small><b>${best[0]} months</b>r = ${best[1].toFixed(2)}</div></div>
- <div class="row">${[[3,'3Y'],[5,'5Y'],[0,'All']].map(([v,l])=>`<button data-y="${v}" aria-pressed="${v===bmy}">${l}</button>`).join('')}<label>M2 lead <b>${lag}M</b> <input id="lag" type="range" min="0" max="12" value="${lag}"></label></div>
- <svg class="ln" id="bms" viewBox="0 0 1180 300">${[0,.33,.66,1].map(t=>`<line class="gl" x1="70" x2="1100" y1="${270-t*250}" y2="${270-t*250}"/><text x="4" y="${274-t*250}" style="fill:#ffb020">$${big(Math.exp(B.at(t)))}</text><text x="1110" y="${274-t*250}" style="fill:#4f8fff">$${Mm.at(t).toFixed(1)}T</text>`).join('')}<path d="${d(x=>Mm.f(x.m))}L1100 270L70 270Z" style="fill:#4f8fff1f;stroke:none"/><path style="stroke:#4f8fff;stroke-width:2" d="${d(x=>Mm.f(x.m))}"/><path class="draw" pathLength="1" style="stroke:#ffb020;stroke-width:2.6" d="${d(x=>B.f(Math.log(x.b)))}"/>${[0,.5,1].map(f=>`<text x="${70+f*1030}" y="295" text-anchor="middle">${r[Math.round(f*(r.length-1))].k}</text>`).join('')}<line class="cr" y1="10" y2="270" x1="-9" x2="-9"/></svg><p id="bmr"><span style="color:#ffb020">Bitcoin (log)</span> · <span style="color:#4f8fff">US M2</span>. Correlation is not proof of cause.</p>`;
- id('lag').onchange=e=>{lag=+e.target.value;bm()};$('[data-y]').forEach(b=>b.onclick=()=>{bmy=+b.dataset.y;bm()});
- hover(id('bms'),r.length,70,1100,i=>id('bmr').innerHTML=`<b>${r[i].k}</b> · BTC $${n(r[i].b,0)} · M2 $${r[i].m.toFixed(2)}T (${shift(r[i].k,-lag)})`);
+ id('bm').innerHTML=`<div class="kpis"><div><small>Bitcoin</small><b>$${n(full.at(-1).b,0)}</b>${yoy('b')} YoY</div><div><small>US M2</small><b>$${full.at(-1).m.toFixed(2)}T</b>${yoy('m')} YoY</div><div><small>Correlation (12M growth)</small><b>${corr(full).toFixed(2)}</b>same month</div></div>
+ <div class="row">${[[3,'3Y'],[5,'5Y'],[0,'All']].map(([v,l])=>`<button data-y="${v}" aria-pressed="${v===bmy}">${l}</button>`).join('')}</div>
+ <svg class="ln" id="bms" viewBox="0 0 1180 300">${[0,.33,.66,1].map(t=>`<line class="gl" x1="70" x2="1100" y1="${270-t*250}" y2="${270-t*250}"/><text x="4" y="${274-t*250}" style="fill:#ffb020">$${big(Math.exp(B.at(t)))}</text><text x="1110" y="${274-t*250}" style="fill:#4f8fff">$${Mm.at(t).toFixed(1)}T</text>`).join('')}<path d="${d(x=>Mm.f(x.m))}L1100 270L70 270Z" style="fill:#4f8fff1f;stroke:none"/><path style="stroke:#4f8fff;stroke-width:2" d="${d(x=>Mm.f(x.m))}"/><path class="draw" pathLength="1" style="stroke:#ffb020;stroke-width:2.6" d="${d(x=>B.f(Math.log(x.b)))}"/>${[0,.5,1].map(f=>`<text x="${70+f*1030}" y="295" text-anchor="middle">${r[Math.round(f*(r.length-1))].k}</text>`).join('')}<line class="cr" y1="10" y2="270" x1="-9" x2="-9"/></svg><p id="bmr">Click the chart for a month's values. <span style="color:#ffb020">Bitcoin (log)</span> · <span style="color:#4f8fff">US M2</span>. Correlation is not proof of cause.</p>`;
+ $('[data-y]').forEach(b=>b.onclick=()=>{bmy=+b.dataset.y;bm()});
+ hover(id('bms'),r.length,70,1100,i=>id('bmr').innerHTML=`<b>${r[i].k}</b> · BTC $${n(r[i].b,0)} · M2 $${r[i].m.toFixed(2)}T`);
+ id('bms').onclick=id('bms').onpointermove;
 }
 function fredview(){
  const l=SECTIONS.flatMap(s=>s.assets).map(a=>({a:a.id,x:score(a.id)})).filter(o=>o.x!==null).sort((p,q)=>q.x-p.x);
  if(!l.length){id('fredview').innerHTML='<p>FRED data is unavailable.</p>';return}
  const groups={Liquidity:['WALCL','RRPONTSY','WTREGEN','M2SL'],'Rates and dollar':['FEDFUNDS','US02Y','US10Y','DXY'],Inflation:['CPIAUCSL','PCEPILFE','T5YIE'],'Growth and jobs':['GDPC1','UNRATE','RECPROUS','HG1'],Risk:['VIX']};
  const side=(t,a,c)=>`<div><h4 class="${c}">${t}</h4>${a.map(o=>`<div class="bias"><span>${o.a}</span><div><i class="${o.x<0?'neg':'pos'}" style="width:${Math.min(Math.abs(o.x),2)*25}%"></i></div><b class="${c}">${o.x.toFixed(2)}</b></div>`).join('')||'<small>None</small>'}</div>`;
- id('fredview').innerHTML=`<div class="fgrid">${Object.entries(groups).map(([g,ks])=>{const k=ks.filter(x=>FD[x]);return k.length?`<div class="fcard"><h4>${g}</h4><table>${k.map(x=>{const f=FD[x];return`<tr><td>${NAMES[x]||x}<br><small>${f.date}</small></td><td>${spark(f.s,f.s.at(-1)-f.s[0])}</td><td><b>${n(f.v)}</b><br><span class="${f.dir>0?'up':f.dir<0?'down':''}">${f.dir>0?'▲':f.dir<0?'▼':'■'} ${n(f.v-f.prev)}</span></td></tr>`}).join('')}</table></div>`:''}).join('')}</div>
+ id('fredview').innerHTML=`<div class="fgrid">${Object.entries(groups).map(([g,ks])=>{const k=ks.filter(x=>FD[x]);return k.length?`<div class="fcard"><h4>${g}</h4>${k.map(x=>{const f=FD[x];return`<div class="frow"><span>${NAMES[x]||x}<small>${f.date}</small></span>${spark(f.s,f.s.at(-1)-f.s[0])}<span><b>${n(f.v)}</b><br><span class="${f.dir>0?'up':f.dir<0?'down':''}">${f.dir>0?'▲':f.dir<0?'▼':'■'} ${n(f.v-f.prev)}</span></span></div>`}).join('')}</div>`:''}).join('')}</div>
  <div class="fgrid">${side('Most supported assets',l.filter(o=>o.x>0).slice(0,6),'up')}${side('Most pressured assets',l.filter(o=>o.x<0).slice(-6).reverse(),'down')}</div><small>Green and red on indicators show direction only, not whether it is good or bad.</small>`;
 }
-const ov={20:false,50:true,200:true,bb:false};
+const CMP=@@CMP@@,CC={'S&P 500':'#4f8fff',QQQ:'#c58cff',Gold:'#f5c542','Brent oil':'#ff8a65',BTC:'#ff9f1c',ETH:'#8ea2ff',HYPE:'#2ee6bd'},off={};
+let cr=90;
 function bigChart(){
- const all=SERIES[asset]||Object.values(SERIES)[0];if(!all){id('big').innerHTML='Market data is unavailable.';return}
- const a=all.slice(-range),off=all.length-a.length,win=(i,k)=>all.slice(Math.max(0,off+i-k+1),off+i+1),sma=k=>a.map((_,i)=>avg(win(i,k))),sd=a.map((_,i)=>{const w=win(i,20),m=avg(w);return Math.sqrt(avg(w.map(v=>(v-m)**2)))}),m20=sma(20);
- const lines=[[20,'#c58cff'],[50,'#f5b94a'],[200,'#2ec4b6']].filter(x=>ov[x[0]]).map(([k,c])=>[sma(k),c]),bb=ov.bb?[m20.map((v,i)=>v+2*sd[i]),m20.map((v,i)=>v-2*sd[i])]:[];
- const vals=[a,...lines.map(x=>x[0]),...bb].flat(),lo=Math.min(...vals),sp=Math.max(...vals)-lo||1,X=i=>i/(a.length-1)*920,Y=v=>290-(v-lo)/sp*280,P=(l,f=Y)=>l.map((v,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${f(v).toFixed(1)}`).join('');
- const rs=a.map((_,i)=>rsi(all.slice(0,off+i+1))),R=v=>95-v*.9,ch=chg(a,a.length),c=ch<0?'#f0616d':'#2fbf71';let peak=a[0],dd=0;a.forEach(v=>{peak=Math.max(peak,v);dd=Math.min(dd,v/peak-1)});
- id('big').innerHTML=`<div class="ct"><div><small>${tr(asset)}</small><h2><span id="val">${n(a.at(-1))}</span> ${pc(ch)}</h2></div><div class="row">${[[22,'1M'],[63,'3M'],[126,'6M'],[252,'1Y']].map(([v,l])=>`<button data-r="${v}" aria-pressed="${v===range}">${l}</button>`).join('')}</div></div>
- <div class="row">${[[20,'SMA 20'],[50,'SMA 50'],[200,'SMA 200'],['bb','Bollinger']].map(([k,l])=>`<button data-o="${k}" aria-pressed="${ov[k]}">${l}</button>`).join('')}</div>
- <svg id="bs" viewBox="0 0 1000 300">${nice(lo,lo+sp).map(v=>`<line class="gl" x1="0" x2="920" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="928" y="${Y(v)+4}">${n(v)}</text>`).join('')}<path d="${P(a)}L920 300L0 300Z" style="fill:${c};opacity:.12;stroke:none"/>${bb.map(l=>`<path d="${P(l)}" style="stroke:#8d99ab;stroke-dasharray:4 4"/>`).join('')}${lines.map(([l,col])=>`<path d="${P(l)}" style="stroke:${col};stroke-width:1.4"/>`).join('')}<path class="draw" pathLength="1" d="${P(a)}" style="stroke:${c};stroke-width:2.4"/><line id="cross" y1="0" y2="300" x1="-9" x2="-9"/></svg>
- <small>RSI 14</small><svg class="rsi" viewBox="0 0 1000 100">${[30,70].map(v=>`<line class="gl" x1="0" x2="920" y1="${R(v)}" y2="${R(v)}"/><text class="ax" x="928" y="${R(v)+4}">${v}</text>`).join('')}<path d="${P(rs,R)}" style="stroke:#c58cff"/></svg>
- <div class="kpis">${[['1 week',pc(chg(all,5))],['1 month',pc(chg(all,21))],['3 months',pc(chg(all,63))],['1 year',pc(chg(all,252))],['Period high',n(Math.max(...a))],['Period low',n(Math.min(...a))],['Max drawdown',pc(dd*100)],['RSI 14',rs.at(-1).toFixed(0)]].map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>`;
- $('[data-r]').forEach(b=>b.onclick=()=>{range=+b.dataset.r;bigChart()});$('[data-o]').forEach(b=>b.onclick=()=>{ov[b.dataset.o]=!ov[b.dataset.o];bigChart()});
- id('bs').onpointermove=e=>{const r=id('bs').getBoundingClientRect(),i=Math.max(0,Math.min(a.length-1,Math.round((e.clientX-r.left)/r.width*1000/920*(a.length-1))));id('cross').setAttribute('x1',X(i));id('cross').setAttribute('x2',X(i));id('val').textContent=n(a[i])};
+ const keys=Object.keys(CMP);if(!keys.length){id('big').innerHTML='Comparison data is unavailable.';return}
+ const base=CMP['S&P 500']||CMP[keys[0]],dates=Object.keys(base).sort().slice(-cr);
+ const S=Object.fromEntries(keys.map(k=>{const ds=Object.keys(CMP[k]).sort();let j=0,last=null;return[k,dates.map(d=>{while(j<ds.length&&ds[j]<=d)last=CMP[k][ds[j++]];return last})]}).filter(x=>x[1][0]!=null));
+ const P=Object.fromEntries(Object.entries(S).map(([k,v])=>[k,v.map(x=>(x/v[0]-1)*100)])),on=Object.keys(P).filter(k=>!off[k]);
+ const all=on.flatMap(k=>P[k]).concat(0),lo=Math.min(...all),sp=Math.max(...all)-lo||1,X=i=>i/(dates.length-1||1)*900,Y=v=>330-(v-lo)/sp*310;
+ const ret=k=>S[k].slice(1).map((v,i)=>v/S[k][i]-1),cor=(a,b)=>{const x=ret(a),y=ret(b),mx=avg(x),my=avg(y);return x.reduce((t,v,i)=>t+(v-mx)*(y[i]-my),0)/(Math.sqrt(x.reduce((t,v)=>t+(v-mx)**2,0)*y.reduce((t,v)=>t+(v-my)**2,0))||1)};
+ const names=Object.keys(S);
+ id('big').innerHTML=`<div class="ct"><h3>One chart: stocks, commodities, crypto</h3><div class="row">${[[30,'1M'],[90,'3M'],[126,'6M'],[252,'1Y']].map(([v,l])=>`<button data-r="${v}" aria-pressed="${v===cr}">${l}</button>`).join('')}</div></div>
+ <div class="row">${names.map(k=>`<button data-o="${k}" class="leg" style="--c:${CC[k]}" aria-pressed="${!off[k]}"><i></i>${k} ${pc(P[k].at(-1))}</button>`).join('')}</div>
+ <svg id="bs" viewBox="0 0 1000 350">${nice(lo,lo+sp).map(v=>`<line class="${Math.abs(v)<1e-9?'zero':'gl'}" x1="0" x2="900" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="910" y="${Y(v)+4}">${+v.toFixed(1)}%</text>`).join('')}${on.map(k=>`<path class="draw" pathLength="1" style="stroke:${CC[k]};stroke-width:2.2" d="${P[k].map((v,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}"/>`).join('')}<text class="ax" x="0" y="348">${dates[0]}</text><text class="ax" x="900" y="348" text-anchor="end">${dates.at(-1)}</text><line id="cross" y1="10" y2="330" x1="-9" x2="-9"/></svg>
+ <p id="val">Hover the chart to compare all assets on one day.</p>
+ <h3>Correlation of daily returns</h3><div class="scroll"><table class="cor"><tr><th></th>${names.map(k=>`<th>${k}</th>`).join('')}</tr>${names.map(a=>`<tr><td><b>${a}</b></td>${names.map(b=>{const c=a===b?1:cor(a,b);return`<td style="background:rgba(${c<0?'240,97,109':'79,143,255'},${Math.abs(c)*.6})">${c.toFixed(2)}</td>`}).join('')}</tr>`).join('')}</table></div><small>+1 moves together, 0 unrelated, −1 moves opposite. Yahoo Finance and Hyperliquid · snapshot</small>`;
+ $('[data-r]').forEach(b=>b.onclick=()=>{cr=+b.dataset.r;bigChart()});$('[data-o]').forEach(b=>b.onclick=()=>{off[b.dataset.o]=!off[b.dataset.o];bigChart()});
+ id('bs').onpointermove=e=>{const r=id('bs').getBoundingClientRect(),i=Math.max(0,Math.min(dates.length-1,Math.round((e.clientX-r.left)/r.width*1000/900*(dates.length-1))));id('cross').setAttribute('x1',X(i));id('cross').setAttribute('x2',X(i));id('val').innerHTML=`<b>${dates[i]}</b> `+on.map(k=>`<span style="color:${CC[k]};margin-left:.8rem">${k} ${P[k][i].toFixed(1)}%</span>`).join('')};
 }
 function screener(){
  const rows=Object.entries(G).flatMap(([g,l])=>l.filter(x=>SERIES[x]).map(x=>{const a=SERIES[x],lo=Math.min(...a),hi=Math.max(...a);return{g,x,v:[a[a.length-1],chg(a,1),chg(a,5),chg(a,21),chg(a,63),chg(a,252),(a[a.length-1]-lo)/(hi-lo||1)*100,rsi(a),(a.at(-1)/avg(a.slice(-50))-1)*100,(a.at(-1)/avg(a.slice(-200))-1)*100,Math.sqrt(avg(a.slice(-31).map((v,i,l)=>i?(v/l[i-1]-1)**2:0).slice(1))*252)*100],a}}));
@@ -1101,9 +1121,11 @@ async function chain(){
 }
 world();sentiment();chain();
 const hello=()=>{const now=new Date(),h=+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',hourCycle:'h23'}).format(now);
- id('hi').textContent=h>=4&&h<11?'Pagi Bitches! Udah ngopi belom?':h>=11&&h<15?'Siang Bro! Jangan lupa makan, cuy':h>=15&&h<18?'Sore Gengs! Gimana porto, aman?':'Malem Bestie! Belom tidur, nih?';
+ id('hi').textContent=h>=4&&h<11?'Morning! Coffee first?':h>=11&&h<15?'Hey, good afternoon':h>=15&&h<19?'Evening! How was your day?':'Still up? Here is what is new';
  id('clock').textContent=now.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta'})+' WIB'};
 hello();setInterval(hello,1000);
+for(const [q,t] of [['.dash .lead','Publisher RSS feeds'],['.dash section:nth-child(2)','Polymarket · snapshot'],['.dash section:last-child','Official release calendars'],['.stories','Publisher RSS feeds'],['.mapwrap','Publisher headlines · Natural Earth'],['.run','Publisher RSS feeds'],['#msum','FRED · snapshot'],['#flow','FRED · MacroBoard weights'],['#why','FRED · MacroBoard weights'],['#curve','FRED · US Treasury · snapshot'],['#bm','FRED M2SL · Yahoo Finance'],['#ind','FRED · snapshot'],['#fredview','FRED · snapshot'],['#fng','alternative.me · live'],['#etf','Yahoo Finance · snapshot'],['#chain','CoinGecko · mempool.space · live'],['#stable','DefiLlama · live'],['#tvl','DefiLlama · live'],['#cal','Official release calendars'],['.gauge','Yahoo Finance · snapshot']]){const el=document.querySelector(q);if(el)(q==='#ind'?el.parentElement:el).dataset.src=t}
+document.querySelectorAll('[data-page="outlook"] .box').forEach(b=>{if(!b.dataset.src&&!b.querySelector('[data-src]')&&!b.id)b.dataset.src='Yahoo Finance · FRED · publisher feeds'});
 for(const [q,t,live] of [['#hs','Hyperliquid',1],['#tm','Hyperliquid',1],['#lines','Hyperliquid',1],['#cex','Binance · OKX · Bybit · Coinbase',1],['#hl','Hyperliquid',1],['#dex','DexScreener',1],['#moves','Kalshi · Polymarket'],['#pm','Kalshi · Polymarket'],['#ptop','Kalshi · Polymarket'],['#tiles','Yahoo Finance'],['#big','Yahoo Finance'],['#scr','Yahoo Finance']]){const el=document.querySelector(q),box=el&&(['#cex','#hl','#dex','#ptop','#scr'].includes(q)?el.parentElement:el);if(box){box.dataset.src=(live?'LIVE · ':'SNAPSHOT · ')+t;if(live)box.dataset.live=1}}
 if('IntersectionObserver' in window){const io=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.05});$('.box,.ch').forEach(x=>{x.classList.add('rv');io.observe(x)})}
 function show(){
