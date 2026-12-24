@@ -298,6 +298,28 @@ for cat, extra in {
 }.items():
     CATS.setdefault(cat, {}).update(extra)
 
+def btc_m2():
+    try:
+        r = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv?id=M2SL&cosd=2017-01-01", timeout=30)
+        r.raise_for_status()
+        m2 = {d[:7]: float(v) / 1000 for d, v in (x.split(",")[:2] for x in r.text.strip().split("\n")[1:]) if v.strip() not in ("", ".")}
+        r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD", params={"range": "10y", "interval": "1mo"}, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+        r.raise_for_status()
+        j = r.json()["chart"]["result"][0]
+        btc = {datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m"): c for t, c in zip(j["timestamp"], j["indicators"]["quote"][0]["close"]) if c}
+        return json.dumps({"m2": sorted(m2.items()), "btc": btc})
+    except Exception as ex:
+        print("btc_m2:", ex, file=sys.stderr)
+        return "null"
+
+def sources():
+    apis = [("Hyperliquid","https://hyperliquid.xyz"),("Yahoo Finance","https://finance.yahoo.com"),("FRED","https://fred.stlouisfed.org"),("Kalshi","https://kalshi.com"),("Polymarket","https://polymarket.com"),
+        ("Binance","https://www.binance.com"),("OKX","https://www.okx.com"),("Bybit","https://www.bybit.com"),("Coinbase","https://www.coinbase.com"),("DexScreener","https://dexscreener.com"),
+        ("DefiLlama","https://defillama.com"),("CoinGecko","https://www.coingecko.com"),("mempool.space","https://mempool.space"),("alternative.me","https://alternative.me"),("world-atlas","https://github.com/topojson/world-atlas")]
+    link_ = lambda n, u: f'<a href="{E(u)}" target="_blank" rel="noopener">{E(n)}</a>'
+    rows = [("Market and data APIs", apis)] + [(c, [(n, "https://" + u.split("/")[2]) for n, u in f.items()]) for c, f in CATS.items()]
+    return "".join(f"<div><b>{E(c)}</b>" + "".join(link_(n, u) for n, u in l) + "</div>" for c, l in rows)
+
 def render(data, failed):
     load_market()
     load_macro()
@@ -322,7 +344,7 @@ def render(data, failed):
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:200]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
-        "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "SOURCES": sources(), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} articles from {len({i[1] for i in lead})} sources", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
         "ODDS": f"<section class='box'><h2>Polymarket odds</h2><ul>{o}</ul><em>Market prices at last update, not certainties.</em></section>" if o else ""}
@@ -424,8 +446,13 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 .acards{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.5rem;margin-bottom:1rem}
 .acards .ac{display:block;text-align:left;border-radius:10px;padding:.6rem .7rem;white-space:normal;background:var(--card);color:var(--fg)} .acards .ac[aria-pressed=true]{border-color:var(--a);box-shadow:0 0 0 1px var(--a)} .ac strong{display:block;font-size:1.5rem} .ac.u strong{color:#2fbf71} .ac.d strong{color:#f0616d} .ac small{display:block}
 .ac i{display:flex;height:5px;margin:.35rem 0;background:var(--l);border-radius:9px;overflow:hidden} .ac em{background:#2fbf71} .ac u{background:#f0616d} #why .bias{grid-template-columns:6rem 1fr 2rem} #why .why{margin:0 0 .4rem 6.5rem} .bigv{font-size:2rem}
+[data-src]::after{content:attr(data-src);display:block;grid-column:1/-1;width:100%;text-align:right;font-size:10px;letter-spacing:.04em;color:var(--dim);padding-top:.3rem} .tm[data-src]::after{position:absolute;right:4px;bottom:2px;width:auto;padding:0 6px;background:#000a;color:#fff;border-radius:4px}
+.rv{opacity:0;transform:translateY(14px);transition:opacity .5s,transform .5s,border-color .2s} .rv.in{opacity:1;transform:none} .box.rv.in:hover{border-color:var(--a)}
+.tl{transition:filter .15s,transform .15s} .tl:hover{filter:brightness(1.3);z-index:2;transform:scale(1.02)} #lag{width:14rem;vertical-align:middle;accent-color:var(--a)}
+.srcs{border-top:1px solid var(--l);margin-top:2rem;padding:1rem 0 2rem} .srcs>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem;margin-bottom:1rem} .srcs b{display:block} .srcs a{display:inline-block;margin:0 .7rem .2rem 0;font-size:12px;color:var(--dim)}
+@media(prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}}
 </style>
-<div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Light / dark</button></div></div>
+<div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter by otosakayuu</small></div><div><small>@@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button></div></nav>
 <main class="w">
 <div data-page="today">@@SHORT@@<div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
@@ -443,10 +470,10 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 <h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div><div class="box wide"><h3>Most active DEX pairs</h3><div id="dex"></div></div></div></div></div>
 <div data-page="macro"><h2>Where assets lean after the latest FRED data</h2>
 <div class="tiles" id="msum"></div><div class="mwrap"><div id="flow"></div><div class="box" id="why"></div></div>
-<div class="box"><h3>US Treasury yield curve</h3><div id="curve"></div></div>
+<div class="box"><h3>US Treasury yield curve</h3><div id="curve"></div></div><div class="box"><h3>Bitcoin vs US M2 money supply</h3><div id="bm"></div></div>
 <div class="box scroll"><h3>Indicators. Select a row to isolate its effect.</h3><table class="scr" id="ind"></table></div></div>
 <div data-page="outlook">@@FULL@@<div class="grid"><div class="box" id="fng">Loading Fear and Greed…</div><div class="box" id="etf"></div></div><h2>On-chain and market structure</h2><div class="tiles" id="chain"></div><div class="grid"><div class="box" id="stable"></div><div class="box" id="tvl"></div></div><h2>Upcoming catalysts</h2><div id="cal" class="grid"></div></div>
-<p class="srcs"><small>Sources: publisher RSS feeds, Federal Reserve, ECB, FRED, Yahoo Finance, Hyperliquid, Kalshi, Polymarket, Binance, OKX, Bybit, Coinbase, DexScreener, DefiLlama, CoinGecko, mempool.space, alternative.me, Natural Earth via world-atlas.</small></p></main>
+<footer class="srcs"><h2>Sources</h2><div>@@SOURCES@@</div><small>Headlines link to their publishers. Data may be delayed or incomplete. Not investment advice. Built by otosakayuu.</small></footer></main>
 <script>
 const $=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x),done={};
 let cat='';
@@ -774,11 +801,32 @@ function macro(){
  $('[data-w]').forEach(b=>b.onclick=()=>{why=b.dataset.w;macro()});
  curve();
 }
+let lag=0;
+function hover(svg,n,x0,x1,show){
+ const cr=svg.querySelector('.cr');
+ svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),vx=(e.clientX-r.left)/r.width*svg.viewBox.baseVal.width,i=Math.max(0,Math.min(n-1,Math.round((vx-x0)/(x1-x0)*(n-1)))),x=x0+i/(n-1)*(x1-x0);cr.setAttribute('x1',x);cr.setAttribute('x2',x);show(i)};
+}
 function curve(){
+ bm();
  if(CV.length<2){id('curve').textContent='Yield data is unavailable.';return}
- const all=CV.flatMap(r=>r.slice(1)),lo=Math.min(...all)-.2,hi=Math.max(...all)+.2,X=i=>40+i*(1100/(CV.length-1)),Y=v=>250-(v-lo)/(hi-lo)*230;
- const sp=CV.find(r=>r[0]==='10Y'),two=CV.find(r=>r[0]==='2Y');
- id('curve').innerHTML=`<svg class="ln" viewBox="0 0 1180 280">${nice(lo,hi).map(v=>`<line class="gl" x1="40" x2="1140" y1="${Y(v)}" y2="${Y(v)}"/><text x="2" y="${Y(v)+4}">${v.toFixed(1)}%</text>`).join('')}${[[1,'#2ee6bd'],[2,'#5aa2ff'],[3,'#8d99ab']].map(([c,col])=>`<path style="stroke:${col}" d="${CV.map((r,i)=>`${i?'L':'M'}${X(i)} ${Y(r[c])}`).join('')}"/>`).join('')}${CV.map((r,i)=>`<circle cx="${X(i)}" cy="${Y(r[1])}" r="4" style="fill:#2ee6bd"/><text x="${X(i)}" y="275" text-anchor="middle">${r[0]}</text>`).join('')}</svg><small><span style="color:#2ee6bd">Now</span> · <span style="color:#5aa2ff">1 month ago</span> · 1 year ago${sp&&two?` · 10Y minus 2Y: <b>${(sp[1]-two[1]).toFixed(2)}</b>`:''}</small>`;
+ const all=CV.flatMap(r=>r.slice(1)),lo=Math.min(...all)-.2,hi=Math.max(...all)+.2,X=i=>50+i*(1090/(CV.length-1)),Y=v=>260-(v-lo)/(hi-lo)*240,d=c=>CV.map((r,i)=>`${i?'L':'M'}${X(i)} ${Y(r[c])}`).join('');
+ const y=k=>(CV.find(r=>r[0]===k)||[])[1],spread=(a,b)=>y(a)!=null&&y(b)!=null?((y(a)-y(b))*100).toFixed(0)+' bp':'n/a';
+ id('curve').innerHTML=`<div class="tiles">${CV.map(r=>`<div><small>${r[0]}</small><b>${r[1].toFixed(2)}%</b><span class="${r[1]<r[2]?'down':'up'}">${((r[1]-r[2])*100).toFixed(0)} bp / 1M</span></div>`).join('')}</div>
+ <svg class="ln" id="cvs" viewBox="0 0 1180 290"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2ee6bd" stop-opacity=".3"/><stop offset="1" stop-color="#2ee6bd" stop-opacity="0"/></linearGradient></defs>${nice(lo,hi).map(v=>`<line class="gl" x1="50" x2="1140" y1="${Y(v)}" y2="${Y(v)}"/><text x="4" y="${Y(v)+4}">${v.toFixed(2)}%</text>`).join('')}<path d="${d(1)}L1140 260L50 260Z" style="fill:url(#cg);stroke:none"/>${[[3,'#8d99ab'],[2,'#5aa2ff'],[1,'#2ee6bd']].map(([c,col])=>`<path class="draw" pathLength="1" style="stroke:${col}" d="${d(c)}"/>`).join('')}${CV.map((r,i)=>`<circle cx="${X(i)}" cy="${Y(r[1])}" r="5" style="fill:#2ee6bd"/><text x="${X(i)}" y="284" text-anchor="middle">${r[0]}</text>`).join('')}<line class="cr" y1="10" y2="260" x1="-9" x2="-9"/></svg>
+ <p id="cvr">Hover the curve to compare maturities.</p><small>10Y minus 2Y: <b>${spread('10Y','2Y')}</b> · 10Y minus 3M: <b>${spread('10Y','3M')}</b> · <span style="color:#2ee6bd">Now</span> · <span style="color:#5aa2ff">1 month ago</span> · 1 year ago</small>`;
+ hover(id('cvs'),CV.length,50,1140,i=>id('cvr').innerHTML=`<b>${CV[i][0]}</b>: now ${CV[i][1].toFixed(2)}% · 1 month ago ${CV[i][2].toFixed(2)}% · 1 year ago ${CV[i][3].toFixed(2)}%`);
+}
+function bm(){
+ if(!BM){id('bm').textContent='BTC and M2 data is unavailable.';return}
+ const shift=(k,m)=>{const d=new Date(k+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+m);return d.toISOString().slice(0,7)},M=Object.fromEntries(BM.m2);
+ const r=Object.keys(BM.btc).sort().map(k=>({k,b:BM.btc[k],m:M[shift(k,-lag)]})).filter(x=>x.m);
+ if(r.length<14){id('bm').textContent='Not enough overlapping data.';return}
+ const X=i=>60+i/(r.length-1)*1060,sc=(v,f)=>{const lo=Math.min(...v.map(f)),hi=Math.max(...v.map(f));return x=>270-(f(x)-lo)/(hi-lo||1)*250},yb=sc(r.map(x=>x.b),Math.log),ym=sc(r.map(x=>x.m),v=>v);
+ const d=f=>r.map((x,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${f(x).toFixed(1)}`).join('');
+ const g=r.slice(12).map((x,i)=>[x.b/r[i].b-1,x.m/r[i].m-1]),ax=avg(g.map(v=>v[0])),ay=avg(g.map(v=>v[1])),corr=g.reduce((t,v)=>t+(v[0]-ax)*(v[1]-ay),0)/(Math.sqrt(g.reduce((t,v)=>t+(v[0]-ax)**2,0)*g.reduce((t,v)=>t+(v[1]-ay)**2,0))||1);
+ id('bm').innerHTML=`<label>M2 lead: <b>${lag} months</b> <input id="lag" type="range" min="0" max="12" value="${lag}"></label><p id="bmr">12-month growth correlation: <b>${corr.toFixed(2)}</b>. Hover for monthly values.</p><svg class="ln" id="bms" viewBox="0 0 1180 300"><path class="draw" pathLength="1" style="stroke:#ffb020;stroke-width:2.5" d="${d(x=>yb(x.b))}"/><path class="draw" pathLength="1" style="stroke:#5aa2ff;stroke-width:2.5" d="${d(x=>ym(x.m))}"/>${[0,.25,.5,.75,1].map(f=>`<text x="${60+f*1060}" y="295" text-anchor="middle">${r[Math.round(f*(r.length-1))].k}</text>`).join('')}<line class="cr" y1="10" y2="270" x1="-9" x2="-9"/></svg><small><span style="color:#ffb020">Bitcoin, log scale</span> · <span style="color:#5aa2ff">US M2, $ trillion</span>. Correlation is not proof of cause.</small>`;
+ id('lag').onchange=e=>{lag=+e.target.value;bm()};
+ hover(id('bms'),r.length,60,1120,i=>id('bmr').innerHTML=`<b>${r[i].k}</b>: BTC $${n(r[i].b,0)} · M2 $${r[i].m.toFixed(2)}T (${shift(r[i].k,-lag)})`);
 }
 function fredview(){
  const l=SECTIONS.flatMap(s=>s.assets).map(a=>({a:a.id,x:score(a.id)})).filter(o=>o.x!==null).sort((p,q)=>q.x-p.x);
@@ -894,7 +942,7 @@ function preds(){
 let mk='tape';
 function mtab(k){mk=k;$('[data-mk]').forEach(p=>p.hidden=p.dataset.mk!==k);$('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k))}
 $('[data-k]').forEach(b=>b.onclick=()=>mtab(b.dataset.k));mtab(mk);preds();
-const CV=@@CURVE@@,PL=@@PLACES@@,ETFV=@@ETF@@;
+const BM=@@BM@@,CV=@@CURVE@@,PL=@@PLACES@@,ETFV=@@ETF@@;
 const load=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.append(s)});
 async function world(){
  try{
@@ -927,6 +975,8 @@ async function chain(){
  id('chain').innerHTML=(c?t('Crypto market cap','$'+big(c.total_market_cap.usd),pc(c.market_cap_change_percentage_24h_usd))+t('BTC dominance',c.market_cap_percentage.btc.toFixed(1)+'%','CoinGecko'):'')+(f.value?t('Bitcoin fee',f.value.fastestFee+' sat/vB','mempool.space'):'')+(h.value?t('Hashrate',(h.value.currentHashrate/1e18).toFixed(0)+' EH/s','mempool.space'):'');
 }
 world();sentiment();chain();
+for(const [q,t] of [['#nums','Live · Binance (BTC). Others: Yahoo Finance, at last update'],['.dash .lead','Publisher RSS feeds'],['.dash section:last-child','Federal Reserve and official release calendars'],['#world','Publisher headlines · Natural Earth'],['#hs','Live · Hyperliquid'],['#tm','Live · Hyperliquid'],['#lines','Live · Hyperliquid'],['#moves','Kalshi and Polymarket, at last update'],['#pm','Kalshi and Polymarket'],['#big','Yahoo Finance, at last update'],['#scr','Yahoo Finance, at last update'],['#cex','Live · Binance, OKX, Bybit, Coinbase'],['#hl','Live · Hyperliquid'],['#dex','Live · DexScreener'],['#flow','FRED · MacroBoard weight table'],['#curve','FRED (US Treasury series)'],['#bm','FRED M2SL · Yahoo Finance BTC-USD'],['#ind','FRED, at last update'],['#fng','alternative.me'],['#etf','Yahoo Finance'],['#chain','Live · CoinGecko, mempool.space'],['#stable','Live · DefiLlama'],['#tvl','Live · DefiLlama'],['#cal','Federal Reserve and official release calendars']]){const el=document.querySelector(q);if(el)el.dataset.src=t}
+if('IntersectionObserver' in window){const io=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.05});$('.box,.ch').forEach(x=>{x.classList.add('rv');io.observe(x)})}
 function show(){
  const v=['market','macro','outlook'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
