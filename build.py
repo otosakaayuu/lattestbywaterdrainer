@@ -697,17 +697,14 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 .fcard,.fgrid>div{min-width:0;overflow:hidden} #fredview .bias{grid-template-columns:4.5rem minmax(0,1fr) 3rem}
 .leg i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:.4rem} .leg[aria-pressed=true]{background:var(--card);color:var(--fg);border-color:var(--c)} .leg[aria-pressed=false]{opacity:.45} .cor td,.cor th{text-align:center!important}
 .grid:has(#cex){grid-template-columns:repeat(auto-fit,minmax(min(34rem,100%),1fr));align-items:start}
-/* ruang lega, chart proporsional */
-.w{max-width:84rem;padding:0 1.5rem}
-.box{padding:1.3rem 1.4rem;margin-bottom:1.6rem;box-shadow:0 4px 14px #0002} .grid,.dash,.stories,.mapwrap,.mwrap,.split{gap:1.6rem} .grid,.dash,.stories{margin-bottom:1.6rem} .grid>.box,.dash>.box,.stories>.box{margin:0}
-.charts,.charts.two{gap:1.4rem;margin-bottom:2rem} .nums,.tiles,.kpis,.fgrid,.moves,.run section{gap:1rem} .nums,.tiles{margin:1.4rem 0}
-main h2{margin:2.4rem 0 1rem;font-size:1.3rem} .box>h2:first-child,.box>h3:first-child{margin-top:0}
-.hero{height:18rem} .hero h1{font-size:1.7rem}
-.tm{aspect-ratio:auto;height:min(34rem,70vh);min-height:24rem}
-#bs,#bms,#cvs,#big .rsi{display:block;max-width:62rem;margin:.8rem auto;height:auto} .chart .ln,#stable .ln,#tvl .ln{max-height:18rem} .ch.big svg{height:9rem} .ch svg{height:4.5rem}
-.wm{max-height:28rem} .gauge svg{height:8rem} .cols30{height:5.5rem}
-.box table td,.box table th{padding:.65rem .7rem} .row{gap:.6rem;margin:.5rem 0;flex-wrap:wrap}
-@media(max-width:50rem){.w{padding:0 .9rem} .box{padding:1rem} .hero{height:14rem}}
+/* ukuran ringkas */
+html{font-size:13.5px} body{font-size:13px}
+#hi{font-size:1.6rem} h2{font-size:1.15rem} h3{font-size:.95rem} .box{padding:.85rem}
+.nums strong,.tiles b,.kpis b,#big h2{font-size:1.15rem} .lead h2{font-size:1.4rem} #fng strong,#etf strong,.bigv,.mv strong,.ac strong,.ch strong,.ch.big strong{font-size:1.3rem}
+.hero{height:15rem} .hero h1{font-size:1.35rem}
+.tm{aspect-ratio:auto;height:26rem;min-height:0}
+#bs,#bms,#cvs,#big .rsi{display:block;width:100%;max-width:52rem;height:auto;margin-inline:auto} .chart .ln,#stable .ln,#tvl .ln{max-height:13rem}
+.wm{max-height:22rem} .gauge svg{height:7rem} .cols30{height:4.5rem} .ch svg{height:3.8rem} .ch.big svg{height:6rem}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button></div></nav>
