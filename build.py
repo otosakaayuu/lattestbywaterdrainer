@@ -716,9 +716,10 @@ html{font-size:13.5px} body{font-size:13px}
 .prow{display:grid;grid-template-columns:18px minmax(0,1fr) 3.2rem 2.8rem;gap:.15rem .6rem;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--l)} .prow>span:nth-child(2) b,.prow>span:nth-child(2) small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .prow strong{font-size:1.15rem;text-align:right} .prow .pbar{grid-column:2/-1;height:4px}
 .tenors{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:.5rem;margin-bottom:1rem} .tenors>div{background:rgba(var(--c),var(--o));border:1px solid var(--l);border-radius:10px;padding:.6rem;text-align:center} .tenors b{display:block;font-size:1.35rem} .tenors i{font-size:.7em;font-style:normal;color:var(--dim)} .tenors span{font-size:11px;color:var(--dim)}
 [data-page="outlook"]:not([hidden]){columns:2 34rem;column-gap:1rem} [data-page="outlook"] .grid{display:contents} [data-page="outlook"] .box{break-inside:avoid;margin:0 0 1rem;display:inline-block;width:100%} [data-page="outlook"] h2,[data-page="outlook"] .tiles,[data-page="outlook"] #cal,[data-page="outlook"] .box:has(#fredview),[data-page="outlook"]>small{column-span:all}
+.radar{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(25rem,100%),1fr));gap:1rem;align-items:start} .radar .box{margin:0;overflow:hidden} .radar table{width:100%;table-layout:auto} .radar td:first-child{white-space:normal!important;overflow-wrap:anywhere} .radar ol{padding-left:1.2rem;margin:0}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
-<nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button></div></nav>
+<nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="radar">Radar</button></div></nav>
 <main class="w">
 <div data-page="today">@@SHORT@@<div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
 <div class="hero">@@COVER@@<div><em>Today's focus</em><h1>@@LEADH@@</h1></div></div><div class="top4">@@TOP@@</div>
@@ -737,6 +738,7 @@ html{font-size:13.5px} body{font-size:13px}
 <div class="tiles" id="msum"></div><div class="mwrap"><div id="flow"></div><div class="box" id="why"></div></div>
 </div><div data-mc="brief">@@BRIEF@@</div><div data-mc="curve"><div class="box"><h3>US Treasury yield curve</h3><div id="curve"></div></div></div><div data-mc="btc"><div class="box"><h3>Bitcoin vs US M2 money supply</h3><div id="bm"></div></div>
 </div><div data-mc="ind"><div class="box scroll"><h3>Indicators. Select a row to isolate its effect.</h3><table class="scr" id="ind"></table></div></div></div>
+<div data-page="radar"><h2>Radar</h2><div class="radar" id="radar"></div></div>
 <div data-page="outlook">@@FULL@@<div class="grid"><div class="box" id="fng">Loading Fear and Greed…</div><div class="box" id="etf"></div></div><h2>On-chain and market structure</h2><div class="tiles" id="chain"></div><div class="grid"><div class="box" id="stable"></div><div class="box" id="tvl"></div></div><h2>Upcoming catalysts</h2><div id="cal" class="grid"></div></div>
 </main>
 <script>
@@ -1149,10 +1151,32 @@ for(const [q,t,live] of [['#hs','Hyperliquid',1],['#tm','Hyperliquid',1],['#line
 if('IntersectionObserver' in window){const io=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.05});$('.box,.ch').forEach(x=>{x.classList.add('rv');io.observe(x)})}
 function mctab(k){$('[data-mc]').forEach(p=>p.hidden=p.dataset.mc!==k);$('[data-j]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.j===k))}
 $('[data-j]').forEach(b=>b.onclick=()=>mctab(b.dataset.j));mctab('bias');
+const ext=(u,t)=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`,usd=x=>'$'+big(x),chip=x=>x==null?'':pc(x);
+const day=k=>new Date(Date.now()-k*864e5).toISOString().slice(0,10);
+const llama=kind=>J(`https://api.llama.fi/overview/${kind}?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true`).then(d=>table(['Protocol','24h','Change'],d.protocols.filter(p=>p.total24h).sort((a,b)=>b.total24h-a.total24h).slice(0,10).map(p=>[esc(p.name),usd(p.total24h),chip(p.change_1d)])));
+const RADAR=[
+ ['Trending coins','CoinGecko',()=>J('https://api.coingecko.com/api/v3/search/trending').then(d=>table(['Coin','Rank','24h'],d.coins.slice(0,10).map(({item:i})=>[esc(i.name+' ('+i.symbol+')'),i.market_cap_rank||'-',chip(i.data?.price_change_percentage_24h?.usd)])))],
+ ['Bitcoin implied volatility','Deribit DVOL',()=>J(`https://www.deribit.com/api/v2/public/get_volatility_index_data?currency=BTC&resolution=43200&start_timestamp=${Date.now()-2592e6}&end_timestamp=${Date.now()}`).then(d=>{const v=d.result.data.map(x=>x[4]);return`<strong class="bigv">${v.at(-1).toFixed(1)}</strong> ${pc((v.at(-1)/v[0]-1)*100)} <small>30 days</small><svg class="ln" viewBox="0 0 600 130"><path style="stroke:var(--a)" d="${path(v,600,130)}"/></svg><small>Higher means options traders expect bigger swings.</small>`})],
+ ['Top DEXs by volume','DefiLlama',()=>llama('dexs')],
+ ['Protocols earning the most fees','DefiLlama',()=>llama('fees')],
+ ['Largest chains by value locked','DefiLlama',()=>J('https://api.llama.fi/v2/chains').then(d=>table(['Chain','TVL'],d.sort((a,b)=>b.tvl-a.tvl).slice(0,10).map(c=>[esc(c.name),usd(c.tvl)])))],
+ ['Currencies per US dollar','Frankfurter · ECB rates',()=>J(`https://api.frankfurter.app/${day(10)}..?from=USD&to=IDR,EUR,JPY,GBP,CNY,SGD,AUD,CHF`).then(d=>{const k=Object.keys(d.rates).sort(),a=d.rates[k[0]],b=d.rates[k.at(-1)];return table(['Currency','Rate','vs USD, week'],Object.keys(b).map(c=>[c,n(b[c],4),pc((a[c]/b[c]-1)*100)]))})],
+ ['Hacker News front page','Hacker News · Algolia',()=>J('https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10').then(d=>'<ol>'+d.hits.map(h=>`<li>${ext(h.url||'https://news.ycombinator.com/item?id='+h.objectID,h.title)}<br><small>${h.points} points · ${h.num_comments} comments</small></li>`).join('')+'</ol>')],
+ ['Trending AI models','Hugging Face',()=>J('https://huggingface.co/api/models?sort=trendingScore&limit=10').then(d=>table(['Model','Likes','Downloads'],d.map(m=>[ext('https://huggingface.co/'+m.id,m.id.split('/').pop()),big(m.likes),big(m.downloads||0)])))],
+ ['New AI projects this month','GitHub',()=>J(`https://api.github.com/search/repositories?q=topic:ai+created:>${day(30)}&sort=stars&per_page=10`).then(d=>'<ol>'+d.items.map(r=>`<li>${ext(r.html_url,r.full_name)} <small>★ ${big(r.stargazers_count)}</small><br><small>${esc((r.description||'').slice(0,90))}</small></li>`).join('')+'</ol>')],
+ ['Earthquakes above M4.5, last 24h','USGS',()=>J('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson').then(d=>table(['Place','Magnitude'],d.features.sort((a,b)=>b.properties.mag-a.properties.mag).slice(0,10).map(f=>[ext(f.properties.url,f.properties.place||'Unknown'),f.properties.mag.toFixed(1)])))]
+];
+let radarOn=false;
+function radar(){
+ if(radarOn)return;radarOn=true;
+ id('radar').innerHTML=RADAR.map((r,i)=>`<div class="box" data-src="${r[1]} · live"><h3>${r[0]}</h3><div id="rd${i}">Loading…</div></div>`).join('');
+ RADAR.forEach((r,i)=>r[2]().then(h=>id('rd'+i).innerHTML=h).catch(()=>id('rd'+i).textContent='This source is unavailable right now.'));
+}
 function show(){
- const v=['market','macro','outlook'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
+ const v=['market','macro','outlook','radar'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
  $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+ if(v==='radar')radar();
  if(done[v])return;done[v]=1;
  if(v==='market'){tape();setInterval(()=>{if(mk==='tape'&&location.hash==='#market')tape()},120000);cex();dex();setInterval(()=>{if(!id('cex').closest('[data-page]').hidden){cex();dex()}},60000)}
  
