@@ -199,6 +199,45 @@ def verdict(data):
         '<small>Rules-based summary of prices and headline keywords. Not investment advice.</small>')
     return short, full
 
+def predictions():
+    out = []
+    num = lambda m, *k: next((float(m[x]) for x in k if m.get(x) not in (None, "")), 0.0)
+    try:
+        cursor = ""
+        for _ in range(4):
+            r = requests.get("https://api.elections.kalshi.com/trade-api/v2/events", timeout=30,
+                             params={"status": "open", "with_nested_markets": "true", "limit": 200, "cursor": cursor})
+            r.raise_for_status()
+            j = r.json()
+            for ev in j["events"]:
+                for m in ev.get("markets") or []:
+                    scale = 100 if "last_price_dollars" in m else 1
+                    p = num(m, "last_price_dollars", "last_price") * scale
+                    prev = num(m, "previous_price_dollars", "previous_price") * scale
+                    out.append({"src": "Kalshi", "cat": ev.get("category") or "Other", "ev": ev.get("title", ""), "name": m.get("yes_sub_title") or m.get("title", ""),
+                                "p": round(p), "d": round(p - prev) if prev else 0, "vol": num(m, "volume_24h_fp", "volume_24h"), "oi": num(m, "open_interest_fp", "open_interest")})
+            cursor = j.get("cursor")
+            if not cursor: break
+    except Exception as ex:
+        print("kalshi:", ex, file=sys.stderr)
+    try:
+        r = requests.get("https://gamma-api.polymarket.com/events", timeout=30,
+                         params={"closed": "false", "order": "volume24hr", "ascending": "false", "limit": 80})
+        r.raise_for_status()
+        for ev in r.json():
+            tag = (ev.get("tags") or [{}])[0].get("label") or "Other"
+            for m in ev.get("markets") or []:
+                if m.get("closed") or not m.get("outcomePrices"): continue
+                out.append({"src": "Polymarket", "cat": tag, "ev": ev.get("title", ""), "name": m.get("groupItemTitle") or m.get("question", ""),
+                            "p": round(float(json.loads(m["outcomePrices"])[0]) * 100), "d": round(num(m, "oneDayPriceChange") * 100),
+                            "vol": num(m, "volume24hr"), "oi": num(m, "liquidityNum", "liquidity")})
+    except Exception as ex:
+        print("polymarket:", ex, file=sys.stderr)
+    top = []
+    for src in ("Kalshi", "Polymarket"):
+        top += sorted((x for x in out if x["src"] == src and 1 < x["p"] < 99 and x["vol"] + x["oi"] > 0), key=lambda x: -(x["vol"] + x["oi"] / 10))[:220]
+    return json.dumps(top).replace("<", "\\u003c")
+
 def render(data, failed):
     load_market()
     load_macro()
@@ -222,7 +261,7 @@ def render(data, failed):
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:15]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
-        "TREND": trend, "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "TREND": trend, "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} articles from {len({i[1] for i in lead})} sources", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
         "ODDS": f"<section class='box'><h2>Polymarket odds</h2><ul>{o}</ul><em>Market prices at last update, not certainties.</em></section>" if o else ""}
@@ -288,6 +327,10 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.8rem;margin:1rem 0} .tiles>div{background:var(--card);border:1px solid var(--l);border-radius:8px;padding:.8rem} .tiles b{display:block;font-size:1.5rem}
 .gl{stroke:var(--l)} .stats2{display:flex;gap:1.5rem;flex-wrap:wrap;font-size:13px;color:var(--dim)}
 .bias{display:grid;grid-template-columns:5rem 1fr 6.5rem;gap:.5rem;align-items:center;font-size:13px;margin:.25rem 0} .bias div{position:relative;height:.7rem;background:linear-gradient(90deg,transparent 49.7%,var(--l) 49.7% 50.3%,transparent 50.3%)} .bias i{position:absolute;top:0;bottom:0;animation:grow .7s ease backwards} .bias .pos{left:50%;background:#2fbf71} .bias .neg{right:50%;background:#f0616d} @keyframes grow{from{width:0}}
+.tm{position:relative;width:100%;aspect-ratio:16/8.5;min-height:28rem;margin:.6rem 0;overflow:hidden;border-radius:6px}
+.gh{position:absolute;background:#163c33;color:#fff;font:600 12px/22px 'IBM Plex Sans';padding:0 6px;overflow:hidden;white-space:nowrap}
+.tl{position:absolute;display:grid;place-content:center;text-align:center;overflow:hidden;color:#fff;border:1px solid var(--bg);line-height:1.15;white-space:nowrap} .tl small{color:#fffc;font-size:.65em}
+.ln{width:100%;height:auto;fill:none;stroke-width:1.6;margin-top:.5rem} .ln text{fill:var(--dim);stroke:none;font-size:13px} .zero{stroke:var(--dim)}
 </style>
 <div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter</small></div><div><small>@@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="brief">Briefing</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button></div></nav>
@@ -300,9 +343,13 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 <h2>Latest</h2>@@WIRES@@</div>
 <aside>@@ODDS@@<section class="box"><h2>Upcoming events</h2><div id="agenda"></div></section></aside></div></div>
 <div data-page="brief" class="run"><div class="row"><button data-c="">All</button>@@CHIPS@@</div><p><small>Tone and notes are generated from keywords. They can be wrong and are not investment advice.</small></p><div class="nums">@@PULSE@@</div><p><input id="q" type="search" placeholder="Search headlines" aria-label="Search headlines"></p>@@RUN@@</div>
-<div data-page="market"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
+<div data-page="market"><div class="row" id="mk"><button data-k="tape">The Tape</button><button data-k="scr">Screener</button><button data-k="pred">Predictions</button></div>
+<div data-mk="tape"><div class="tiles" id="hs"></div><div class="tm" id="tm">Loading Hyperliquid…</div><small>Tile size follows 24h volume (compressed); colour is the 24h move. Hyperliquid perpetuals, not exchange closing prices.</small>
+<div class="row" id="tr"></div><div class="charts two" id="lines"></div></div>
+<div data-mk="pred"><div class="row" id="ps"></div><h3>Biggest moves</h3><div class="grid" id="moves"></div><div class="tm" id="pm"></div><small>Size is 24h volume plus open interest; colour is the current price. Snapshot from the last site update.</small></div>
+<div data-mk="scr"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
 <div class="row" id="cls"></div><div class="box scroll"><table class="scr" id="scr"></table></div>
-<h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div><div class="box wide"><h3>Most active DEX pairs</h3><div id="dex"></div></div></div></div>
+<h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div><div class="box wide"><h3>Most active DEX pairs</h3><div id="dex"></div></div></div></div></div>
 <div data-page="macro"><h2>Macro dashboard: where assets lean after the latest FRED data</h2><div id="flow" class="grid"></div><div class="box scroll"><h3>Indicators. Select a row to isolate its effect.</h3><table class="scr" id="ind"></table></div></div>
 <div data-page="outlook">@@FULL@@<h2>Upcoming catalysts</h2><div id="cal" class="grid"></div></div>
 </main>
@@ -647,12 +694,77 @@ function screener(){
  $('[data-s]').forEach(h=>h.onclick=()=>{desc=sortK===+h.dataset.s?!desc:true;sortK=+h.dataset.s;screener()});
  $('[data-a]').forEach(t=>t.onclick=()=>{asset=t.dataset.a;bigChart();id('big').scrollIntoView({behavior:'smooth'})});
 }
+const PRED=@@PRED@@,HL='https://api.hyperliquid.xyz/info';
+const hl=b=>J(HL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+function split(items,x,y,w,h,out=[]){
+ if(items.length<2){if(items[0])out.push([items[0],x,y,w,h]);return out}
+ const tot=items.reduce((t,i)=>t+i.w,0);let k=0,a=0;while(k<items.length-1&&a+items[k].w/2<tot/2)a+=items[k++].w;
+ if(!k)a=items[k++].w;const f=a/tot,L=items.slice(0,k),R=items.slice(k);
+ if(w>h){split(L,x,y,w*f,h,out);split(R,x+w*f,y,w*(1-f),h,out)}else{split(L,x,y,w,h*f,out);split(R,x,y+h*f,w,h*(1-f),out)}
+ return out;
+}
+const W=1600,H=850,box=(x,y,w,h)=>`left:${x/W*100}%;top:${y/H*100}%;width:${w/W*100}%;height:${h/H*100}%`;
+function treemap(el,groups,color,label){
+ groups.forEach(g=>{g.items.sort((a,b)=>b.w-a.w);g.w=g.items.reduce((t,i)=>t+i.w,0)});groups.sort((a,b)=>b.w-a.w);
+ id(el).innerHTML=split(groups,0,0,W,H).map(([g,x,y,w,h])=>`<div class="gh" style="${box(x,y,w,22)}">${esc(g.name)} <b>${g.note||''}</b></div>`+split(g.items,x,y+22,w,Math.max(h-22,1)).map(([i,a,b,c,d])=>`<div class="tl" title="${esc(i.tip)}" style="${box(a,b,c,d)};background:${color(i)};font-size:clamp(8px,${Math.min(c,d*2)/W*14}vw,30px)">${c>38&&d>22?label(i):''}</div>`).join('')).join('');
+}
+const heatc=v=>`hsl(${v<0?8:155} ${25+Math.min(Math.abs(v),6)*7}% ${36-Math.min(Math.abs(v),6)*1.5}%)`;
+const THEME=[['Crypto majors','BTC ETH SOL XRP BNB HYPE'],['AI and cloud','PLTR CRWV NBIS ORCL MINIMAX ZHIPU ANTHROPIC OPENAI IREN'],['Semiconductors','NVDA AMD INTC TSM AVGO SOXL MRVL'],['Memory','MU SNDK SKHX SMSN DRAM WDC KIOXIA'],['Big tech','AAPL MSFT GOOGL AMZN META TSLA NFLX'],['Indices','SP500 XYZ100 JP225 KR200 EWY'],['Metals','GOLD SILVER COPPER PLATINUM PALLADIUM'],['Energy','CL BRENTOIL NATGAS'],['FX','EUR JPY DXY']];
+let mkts=[],tspan=1;
+async function tape(){
+ try{
+  const res=await Promise.allSettled([hl({type:'metaAndAssetCtxs'}),hl({type:'metaAndAssetCtxs',dex:'xyz'})]);
+  mkts=res.flatMap((r,d)=>!r.value?[]:r.value[0].universe.map((u,i)=>{const c=r.value[1][i],n2=u.name.replace('xyz:','');return{coin:u.name,n:n2,x:d,ch:(c.markPx/c.prevDayPx-1)*100,vol:+c.dayNtlVlm,oi:c.openInterest*c.markPx}})).filter(m=>m.vol>1e6&&isFinite(m.ch));
+  if(!mkts.length)throw 0;
+  const gs={};mkts.forEach(m=>{const g=(THEME.find(t=>t[1].split(' ').includes(m.n))||[m.x?'Other stocks':'Crypto alts'])[0];(gs[g]=gs[g]||[]).push({...m,w:Math.sqrt(m.vol),tip:`${m.n} ${m.ch.toFixed(2)}% | volume $${big(m.vol)}`})});
+  const groups=Object.entries(gs).map(([name,items])=>{const v=items.reduce((t,i)=>t+i.ch*i.vol,0)/items.reduce((t,i)=>t+i.vol,0);return{name,items,v,note:(v>0?'+':'')+v.toFixed(2)+'%'}});
+  const best=[...groups].sort((a,b)=>b.v-a.v),tile=(k,v)=>`<div><small>${k}</small><b>${v}</b></div>`,sum=k=>'$'+big(mkts.reduce((t,m)=>t+m[k],0));
+  id('hs').innerHTML=tile('24h volume',sum('vol'))+tile('Open interest',sum('oi'))+tile('Advancing',mkts.filter(m=>m.ch>0).length+' / '+mkts.length)+tile('Strongest theme',best[0].name+' '+pc(best[0].v))+tile('Weakest theme',best.at(-1).name+' '+pc(best.at(-1).v));
+  treemap('tm',groups,i=>heatc(i.ch),i=>`<b>${esc(i.n)}</b><small>${i.ch>0?'+':''}${i.ch.toFixed(2)}%</small>`);
+  lines();
+ }catch(e){id('tm').textContent='Hyperliquid is unavailable from this network.'}
+}
+const PAL=['#e5484d','#f59e0b','#4f8fd6','#14b8a6','#c267b5'],CSV={};
+async function lines(){
+ id('tr').innerHTML=[[1,'24 hours'],[7,'7 days']].map(([v,l])=>`<button data-t="${v}" aria-pressed="${v===tspan}">${l}</button>`).join('');
+ $('[data-t]').forEach(b=>b.onclick=()=>{tspan=+b.dataset.t;lines()});
+ const names=t=>(THEME.find(x=>x[0]===t)[1]).split(' ');
+ const sets={Stocks:m=>m.x&&['AI and cloud','Semiconductors','Memory','Big tech'].some(t=>names(t).includes(m.n)),Indices:m=>m.x&&names('Indices').includes(m.n),Commodities:m=>m.x&&[...names('Metals'),...names('Energy')].includes(m.n),Crypto:m=>!m.x};
+ const end=Date.now(),span=tspan;
+ const panels=await Promise.all(Object.entries(sets).map(async([title,f])=>{
+  const list=mkts.filter(f).sort((a,b)=>b.vol-a.vol).slice(0,5);
+  const got=(await Promise.allSettled(list.map(m=>hl({type:'candleSnapshot',req:{coin:m.coin,interval:span>1?'1h':'15m',startTime:end-span*864e5,endTime:end}})))).map((r,i)=>r.value?.length>1?{...list[i],t:r.value.map(k=>k.t),v:r.value.map(k=>(k.c/r.value[0].o-1)*100)}:null).filter(Boolean);
+  return[title,got];
+ }));
+ if(span!==tspan)return;
+ id('lines').innerHTML=panels.filter(p=>p[1].length).map(([title,l])=>{
+  CSV[title]='time,'+l.map(m=>m.n).join(',')+'\n'+l[0].t.map((t,i)=>new Date(t).toISOString()+','+l.map(m=>m.v[i]?.toFixed(3)??'').join(',')).join('\n');
+  const all=l.flatMap(m=>m.v).concat(0),lo=Math.min(...all),sp=Math.max(...all)-lo||1,t0=end-span*864e5,Y=v=>290-(v-lo)/sp*280,X=t=>Math.max(0,(t-t0)/(end-t0)*700);
+  const rank=[...l].sort((a,b)=>b.v.at(-1)-a.v.at(-1));let prev=-20;
+  const tags=rank.map(m=>{prev=Math.max(Y(m.v.at(-1)),prev+18);return`<text x="710" y="${prev+4}" style="fill:${PAL[l.indexOf(m)]}">${esc(m.n)} ${m.v.at(-1)>0?'+':''}${m.v.at(-1).toFixed(2)}%</text>`}).join('');
+  return `<div class="box"><div class="head"><h3>${title}</h3><button data-x="${title}">Export CSV</button></div><small>${esc(rank[0].n)} ${pc(rank[0].v.at(-1))} leads · ${esc(rank.at(-1).n)} ${pc(rank.at(-1).v.at(-1))} lags</small><svg class="ln" viewBox="0 0 850 310">${[0,.25,.5,.75,1].map(f=>`<line class="gl" x1="0" x2="700" y1="${290-f*280}" y2="${290-f*280}"/><text x="2" y="${286-f*280}">${(lo+f*sp).toFixed(1)}%</text>`).join('')}<line class="zero" x1="0" x2="700" y1="${Y(0)}" y2="${Y(0)}"/>${l.map((m,i)=>`<path class="draw" pathLength="1" style="stroke:${PAL[i]}" d="${m.v.map((v,j)=>`${j?'L':'M'}${X(m.t[j]).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}"/>`).join('')}${tags}</svg></div>`}).join('');
+ $('[data-x]').forEach(b=>b.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([CSV[b.dataset.x]],{type:'text/csv'}));a.download=b.dataset.x+'.csv';a.click()});
+}
+let psrc='Kalshi';
+function preds(){
+ id('ps').innerHTML=['Kalshi','Polymarket'].map(x=>`<button data-q="${x}" aria-pressed="${x===psrc}">${x}</button>`).join('');
+ $('[data-q]').forEach(b=>b.onclick=()=>{psrc=b.dataset.q;preds()});
+ const l=PRED.filter(m=>m.src===psrc);
+ if(!l.length){id('pm').textContent=psrc+' data is unavailable in this update.';id('moves').innerHTML='';return}
+ const seen=new Set();
+ id('moves').innerHTML=[...l].sort((a,b)=>Math.abs(b.d)*Math.log(b.vol+b.oi+2)-Math.abs(a.d)*Math.log(a.vol+a.oi+2)).filter(m=>!seen.has(m.ev)&&seen.add(m.ev)).slice(0,8).map(m=>`<div class="box"><small>${esc(m.ev)}</small><h3>${esc(m.name)}</h3><b>${m.p}¢</b> <span class="${m.d<0?'down':'up'}">${m.d<0?'▼':'▲'} ${Math.abs(m.d)}</span> <small>$${big(m.vol)} 24h</small></div>`).join('');
+ const gs={};l.forEach(m=>(gs[m.cat]=gs[m.cat]||[]).push({...m,w:Math.sqrt(m.vol+m.oi/10)+1,tip:`${m.ev}: ${m.name} ${m.p}¢`}));
+ treemap('pm',Object.entries(gs).map(([name,items])=>({name,items})),i=>`hsl(${i.p*1.3} 60% 38%)`,i=>`<b>${esc(i.name)}</b><small>${i.p}¢</small>`);
+}
+let mk='tape';
+function mtab(k){mk=k;$('[data-mk]').forEach(p=>p.hidden=p.dataset.mk!==k);$('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k))}
+$('[data-k]').forEach(b=>b.onclick=()=>mtab(b.dataset.k));mtab(mk);preds();
 function show(){
  const v=['brief','market','macro','outlook'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
  $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(done[v])return;done[v]=1;
- if(v==='market'){cex();dex();setInterval(()=>{if(!id('heat').closest('[data-page]').hidden){cex();dex()}},60000)}
+ if(v==='market'){tape();setInterval(()=>{if(mk==='tape'&&location.hash==='#market')tape()},120000);cex();dex();setInterval(()=>{if(!id('heat').closest('[data-page]').hidden){cex();dex()}},60000)}
  
 }
 function filter(){
