@@ -204,7 +204,7 @@ def verdict(data):
     hot = sorted(count.items(), key=lambda x: -x[1])[:4]
     short = f'<div class="box lead"><small>Market regime</small><h2>{mood}</h2><p>{line} Score {score:+d} across {len(rows)} indicators.</p></div>'
     ang = max(-85, min(85, score * 17))
-    gauge = f'<div class="box gauge"><svg viewBox="0 0 200 115"><path d="M15 100A85 85 0 0 1 57 26" stroke="#f0616d"/><path d="M60 24A85 85 0 0 1 140 24" stroke="#d9a520"/><path d="M143 26A85 85 0 0 1 185 100" stroke="#2fbf71"/><line x1="100" y1="100" x2="100" y2="30" class="needle" style="--r:{ang}deg"/></svg><h2>{mood}</h2><p>{line}</p></div>'
+    gauge = f'<div class="box gauge"><svg viewBox="0 0 200 115"><path d="M15 100A85 85 0 0 1 57 26" stroke="#e5707a"/><path d="M60 24A85 85 0 0 1 140 24" stroke="#d9a520"/><path d="M143 26A85 85 0 0 1 185 100" stroke="#4cc38a"/><line x1="100" y1="100" x2="100" y2="30" class="needle" style="--r:{ang}deg"/></svg><h2>{mood}</h2><p>{line}</p></div>'
     views = []
     for cls, names in (("US equities",["S&P 500","Nasdaq","Dow Jones"]),("Technology",["Nvidia","Apple","Microsoft","Alphabet","Amazon","Tesla"]),("Crypto",["Bitcoin","Ethereum","Solana"]),("Gold",["Emas"]),("US dollar",["Indeks dolar"]),("Oil",["Minyak Brent"])):
         l = [n for n in names if n in MARKET]
@@ -312,7 +312,7 @@ def btc_m2():
         print("btc_m2:", ex, file=sys.stderr)
         return "null"
 
-# ---------- Briefing makro AS (konsep macro_report) ----------
+# ---------- US macro brief ----------
 def fred_rows(sid):
     start = (datetime.now(WIB) - timedelta(days=4 * 365)).strftime("%Y-%m-%d")
     r = requests.get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={start}", timeout=30)
@@ -323,7 +323,7 @@ def fred_rows(sid):
         if v.strip() not in ("", "."):
             rows.append((d, float(v)))
     if not rows:
-        raise ValueError(f"{sid} kosong")
+        raise ValueError(f"{sid} empty")
     return rows
 
 def asof(rows, date):
@@ -352,15 +352,15 @@ def rates():
     spread = lambda a, b: [(d, v - asof(b, d)) for d, v in a if asof(b, d) is not None]
     s3, s2 = spread(y10, m3), spread(y10, y2)
     normal = s3[-1][1] > 0
-    text = [f"Suku bunga Fed {ff[-1][1]:.2f}%. Yield 2 tahun {y2[-1][1]:.2f}% dan 10 tahun {y10[-1][1]:.2f}%. Selisih 10 tahun dikurangi 3 bulan {s3[-1][1]:+.2f} poin, dikurangi 2 tahun {s2[-1][1]:+.2f} poin.",
-            "Kurva tidak terbalik, jadi dari bentuk kurva belum ada tanda resesi." if normal else "Kurva terbalik (bunga jangka pendek lebih tinggi). Secara historis ini sering muncul sebelum resesi.",
-            "Yield 2 tahun di atas suku bunga Fed: pasar memperkirakan bunga naik atau bertahan tinggi lebih lama." if y2[-1][1] > ff[-1][1] else "Yield 2 tahun di bawah suku bunga Fed: pasar memperkirakan bunga akan turun."]
-    return {"name": "Suku bunga dan kurva yield", "tone": "sup" if normal else "cau", "label": "Kurva normal" if normal else "Kurva terbalik",
-            "num": f"10Y−3M {s3[-1][1]:+.2f} poin", "sub": f"Fed funds {ff[-1][1]:.2f}%, 2Y {y2[-1][1]:.2f}%, 10Y {y10[-1][1]:.2f}%", "text": text, "date": y10[-1][0],
-            "charts": [chart_data("Suku bunga (%)", [("Fed funds", ff), ("2 tahun", y2), ("10 tahun", y10)]), chart_data("Selisih kurva (poin)", [("10Y−3M", s3), ("10Y−2Y", s2)], True)]}
+    return {"name": "Rates", "tone": "sup" if normal else "cau", "label": "Normal curve" if normal else "Inverted curve",
+            "num": f"{s3[-1][1]:+.2f}", "sub": "10Y − 3M spread", "date": y10[-1][0],
+            "text": ("The curve is not inverted, so it shows no recession warning. " if normal else "The curve is inverted, which has often come before a recession. ")
+                    + ("2Y is above the Fed rate: markets expect rates to stay high." if y2[-1][1] > ff[-1][1] else "2Y is below the Fed rate: markets expect cuts."),
+            "stats": [f"Fed funds {ff[-1][1]:.2f}%", f"2Y {y2[-1][1]:.2f}%", f"10Y {y10[-1][1]:.2f}%", f"10Y−2Y {s2[-1][1]:+.2f}"],
+            "charts": [chart_data("Rates (%)", [("Fed funds", ff), ("2Y", y2), ("10Y", y10)]), chart_data("Curve spread", [("10Y−3M", s3), ("10Y−2Y", s2)], True)]}
 
 def liquidity():
-    # satuan FRED: WALCL, WDTGAL, WSHOSHO = juta $; RRPONTSYD = miliar $
+    # FRED units: WALCL, WDTGAL, WSHOSHO = $ millions; RRPONTSYD = $ billions
     walcl, tga, rrp = (fred_rows(s) for s in ("WALCL", "WDTGAL", "RRPONTSYD"))
     net, tgab, rrpb = [], [], []
     for d, v in walcl:
@@ -371,73 +371,71 @@ def liquidity():
         tgab.append((d, t / 1000))
         rrpb.append((d, x))
     ch = net[-1][1] - net[-5][1]
-    tone, label = ("sup", "Bertambah") if ch > 50 else ("cau", "Berkurang") if ch < -50 else ("neu", "Datar")
-    text = [f"Likuiditas bersih (neraca Fed − kas pemerintah − reverse repo) sekitar {net[-1][1] / 1000:.2f} trillion $, berubah {ch:+,.0f} billion $ dalam 4 minggu. Kalau naik, uang di pasar bertambah dan biasanya membantu saham dan kripto. Ini hanya satu faktor.",
-            f"Kas pemerintah di The Fed (TGA) {tgab[-1][1]:,.0f} billion $, berubah {tgab[-1][1] - tgab[-5][1]:+,.0f} dalam 4 minggu. TGA naik berarti uang tersedot dari pasar.",
-            f"Dana parkir semalam (reverse repo) {rrpb[-1][1]:,.0f} billion $."]
+    tone, label = ("sup", "Rising") if ch > 50 else ("cau", "Falling") if ch < -50 else ("neu", "Flat")
+    money = lambda v: f"{'+' if v >= 0 else '−'}${abs(v):,.0f}B"
+    stats = [f"TGA ${tgab[-1][1]:,.0f}B ({money(tgab[-1][1] - tgab[-5][1])} / 4w)", f"Reverse repo ${rrpb[-1][1]:,.0f}B"]
     try:
         so, ef = fred_rows("SOFR"), fred_rows("EFFR")
         d, v = so[-1]
-        text.append(f"SOFR dikurangi EFFR {(v - asof(ef, d)) * 100:+.0f} bp. Kalau melebar di atas sekitar 10 bp, ada tanda tekanan di pasar pendanaan.")
+        stats.append(f"SOFR−EFFR {(v - asof(ef, d)) * 100:+.0f}bp")
     except Exception as ex:
         print("sofr:", ex, file=sys.stderr)
     try:
-        text.append(f"Obligasi yang dipegang The Fed (SOMA) {fred_rows('WSHOSHO')[-1][1] / 1e6:.2f} trillion $.")
+        stats.append(f"Fed holdings ${fred_rows('WSHOSHO')[-1][1] / 1e6:.2f}T")
     except Exception as ex:
         print("soma:", ex, file=sys.stderr)
     try:
         r = requests.get("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny", timeout=30,
                          params={"sort": "-record_date", "page[size]": 260, "fields": "record_date,tot_pub_debt_out_amt"})
         r.raise_for_status()
-        debt = [float(x["tot_pub_debt_out_amt"]) / 1e12 for x in r.json()["data"]]
-        text.append(f"Utang pemerintah AS {debt[0]:.2f} trillion $, berubah {debt[0] - debt[-1]:+.2f} trillion dalam sekitar setahun.")
+        stats.append(f"US debt ${float(r.json()['data'][0]['tot_pub_debt_out_amt']) / 1e12:.2f}T")
     except Exception as ex:
         print("debt:", ex, file=sys.stderr)
-    return {"name": "Likuiditas dolar", "tone": tone, "label": label, "num": f"{ch:+,.0f} billion $ / 4 minggu", "sub": f"Likuiditas bersih {net[-1][1] / 1000:.2f} trillion $",
-            "text": text, "date": net[-1][0], "charts": [chart_data("Likuiditas bersih (billion $)", [("Likuiditas bersih", net)]), chart_data("TGA dan reverse repo (billion $)", [("TGA", tgab), ("Reverse repo", rrpb)])]}
+    return {"name": "Liquidity", "tone": tone, "label": label, "num": f"${net[-1][1] / 1000:.2f}T", "sub": f"{money(ch)} in 4 weeks", "date": net[-1][0],
+            "text": "Net liquidity = Fed balance sheet − TGA − reverse repo. When it rises, stocks and crypto usually get support.", "stats": stats,
+            "charts": [chart_data("Net liquidity ($B)", [("Net liquidity", net)]), chart_data("TGA and reverse repo ($B)", [("TGA", tgab), ("Reverse repo", rrpb)])]}
 
 def inflation():
     pce, core, cpi = (yoy(fred_rows(s)) for s in ("PCEPILFE", "CPILFESL", "CPIAUCSL"))
     now, ago = pce[-1][1], pce[-4][1]
-    trend = "naik" if now - ago > 0.05 else "turun" if ago - now > 0.05 else "datar"
-    tone, label = ("cau", "Tinggi") if now > 3 else ("sup", "Terkendali") if now <= 2.5 else ("neu", "Di atas target")
-    text = [f"Inflasi inti PCE (ukuran favorit The Fed) {now:.1f}% per tahun, 3 bulan sebelumnya {ago:.1f}%, tren {trend}. Inflasi inti CPI {core[-1][1]:.1f}%, CPI keseluruhan {cpi[-1][1]:.1f}%. Target The Fed 2%.",
-            "Inflasi yang masih jauh di atas target membuat The Fed enggan menurunkan bunga, dan itu menahan aset berisiko." if now > 2.5 else "Inflasi sudah dekat target, jadi The Fed punya ruang lebih besar untuk menurunkan bunga."]
-    charts = [chart_data("Inflasi tahunan (%)", [("Core PCE", pce), ("Core CPI", core), ("CPI", cpi)])]
+    trend = "rising" if now - ago > 0.05 else "falling" if ago - now > 0.05 else "flat"
+    tone, label = ("cau", "High") if now > 3 else ("sup", "Contained") if now <= 2.5 else ("neu", "Above target")
+    charts = [chart_data("Inflation, year on year (%)", [("Core PCE", pce), ("Core CPI", core), ("CPI", cpi)])]
+    stats = [f"Core CPI {core[-1][1]:.1f}%", f"CPI {cpi[-1][1]:.1f}%", "Fed target 2%"]
     try:
         be = fred_rows("T5YIE")
-        text.append(f"Perkiraan inflasi 5 tahun menurut harga obligasi (breakeven) {be[-1][1]:.2f}%.")
-        charts.append(chart_data("Ekspektasi inflasi 5 tahun (%)", [("Breakeven 5Y", be)]))
+        stats.append(f"5Y breakeven {be[-1][1]:.2f}%")
+        charts.append(chart_data("5Y inflation expectation (%)", [("Breakeven", be)]))
     except Exception as ex:
         print("t5yie:", ex, file=sys.stderr)
-    return {"name": "Inflasi", "tone": tone, "label": label, "num": f"Core PCE {now:.1f}%", "sub": f"Core CPI {core[-1][1]:.1f}%, tren core PCE {trend}", "text": text, "date": pce[-1][0], "charts": charts}
+    return {"name": "Inflation", "tone": tone, "label": label, "num": f"{now:.1f}%", "sub": f"Core PCE, {trend}", "date": pce[-1][0], "stats": stats, "charts": charts,
+            "text": "Inflation well above target keeps the Fed from cutting, which weighs on risk assets." if now > 2.5 else "Inflation is near target, so the Fed has more room to cut."}
 
 def labor():
     un, sahm, pay, claims = (fred_rows(s) for s in ("UNRATE", "SAHMREALTIME", "PAYEMS", "ICSA"))
     avg3 = [(pay[i][0], (pay[i][1] - pay[i - 3][1]) / 3) for i in range(3, len(pay))]
     s, p = sahm[-1][1], avg3[-1][1]
-    tone, label = ("cau", "Melemah") if s >= 0.5 or p < 0 else ("sup", "Solid") if s < 0.3 else ("neu", "Melambat")
-    text = [f"Tingkat pengangguran {un[-1][1]:.1f}%. Indikator Sahm {s:+.2f} poin; kalau mencapai 0,5 atau lebih, biasanya resesi sudah dimulai.",
-            f"Rata-rata tambahan lapangan kerja 3 bulan terakhir {p:,.0f} ribu per bulan. Klaim pengangguran baru (rata-rata 4 minggu) {sum(v for _, v in claims[-4:]) / 4:,.0f} per minggu."]
-    return {"name": "Tenaga kerja", "tone": tone, "label": label, "num": f"Pengangguran {un[-1][1]:.1f}%", "sub": f"Indikator Sahm {s:+.2f}", "text": text, "date": un[-1][0],
-            "charts": [chart_data("Tingkat pengangguran (%)", [("Pengangguran", un)]), chart_data("Payroll, rata-rata 3 bulan (ribu)", [("Payroll", avg3)], True), chart_data("Klaim awal pengangguran", [("Klaim", claims)])]}
+    tone, label = ("cau", "Weakening") if s >= 0.5 or p < 0 else ("sup", "Solid") if s < 0.3 else ("neu", "Slowing")
+    return {"name": "Jobs", "tone": tone, "label": label, "num": f"{un[-1][1]:.1f}%", "sub": "Unemployment rate", "date": un[-1][0],
+            "text": "A Sahm reading of 0.50 or higher has usually meant a recession has started.",
+            "stats": [f"Sahm {s:+.2f}", f"Payrolls {p:+,.0f}K / month (3m avg)", f"Claims {sum(v for _, v in claims[-4:]) / 4000:,.0f}K / week (4w avg)"],
+            "charts": [chart_data("Unemployment (%)", [("Unemployment", un)]), chart_data("Payrolls, 3m average (K)", [("Payrolls", avg3)], True), chart_data("Initial jobless claims", [("Claims", claims)])]}
 
 def risk():
     vix, hy, nfci, usd = (fred_rows(s) for s in ("VIXCLS", "BAMLH0A0HYM2", "NFCI", "DTWEXBGS"))
     v, h, f = vix[-1][1], hy[-1][1], nfci[-1][1]
-    tone, label = ("cau", "Tegang") if v > 25 or h > 6 or f > 0 else ("sup", "Santai") if v < 20 and h < 4.5 else ("neu", "Waspada")
+    tone, label = ("cau", "Stressed") if v > 25 or h > 6 or f > 0 else ("sup", "Calm") if v < 20 and h < 4.5 else ("neu", "Watchful")
     q = (usd[-1][1] / usd[-64][1] - 1) * 100
-    text = [f"VIX (indeks ketakutan) {v:.1f}. Selisih bunga obligasi berisiko tinggi {h:.2f} poin. Indeks kondisi keuangan (NFCI) {f:+.2f}; di atas 0 berarti lebih ketat dari biasanya.",
-            {"sup": "Pasar santai. Baik untuk harga, tapi karena sudah optimis, pasar lebih mudah kaget kalau ada kabar buruk.", "cau": "Ada tanda tekanan. Aset berisiko biasanya lebih bergejolak.", "neu": "Belum tegang, tapi tidak sepenuhnya tenang."}[tone],
-            f"Dolar {q:+.1f}% dalam 3 bulan. Dolar yang menguat biasanya menekan aset global dan kripto."]
-    charts = [chart_data("VIX", [("VIX", vix)]), chart_data("Spread kredit high yield (poin)", [("HY spread", hy)]), chart_data("Dolar luas (indeks)", [("Dolar", usd)])]
+    charts = [chart_data("VIX", [("VIX", vix)]), chart_data("High-yield spread", [("HY spread", hy)]), chart_data("Broad dollar index", [("Dollar", usd)])]
     try:
         charts.append(chart_data("S&P 500", [("S&P 500", fred_rows("SP500"))]))
     except Exception as ex:
         print("sp500:", ex, file=sys.stderr)
-    return {"name": "Risiko dan kondisi keuangan", "tone": tone, "label": label, "num": f"VIX {v:.1f}", "sub": f"Spread HY {h:.2f} poin, NFCI {f:+.2f}", "text": text, "date": vix[-1][0], "charts": charts}
+    return {"name": "Risk", "tone": tone, "label": label, "num": f"{v:.1f}", "sub": "VIX", "date": vix[-1][0], "charts": charts,
+            "text": {"sup": "Markets are calm. Good for prices, but bad news can surprise them.", "cau": "Stress is showing; risk assets tend to swing more.", "neu": "Not stressed, but not fully calm."}[tone],
+            "stats": [f"HY spread {h:.2f}", f"Financial conditions (NFCI) {f:+.2f}", f"Dollar {q:+.1f}% / 3m"]}
 
-# (nama, kode kontrak CFTC, dataset, kolom long, kolom short, kelompok)
+# (name, CFTC contract code, (dataset, long column, short column, trader group))
 TFF = ("gpe5-46if", "lev_money_positions_long", "lev_money_positions_short", "Leveraged funds")
 DIS = ("72hh-3qpy", "m_money_positions_long_all", "m_money_positions_short_all", "Managed money")
 COT = [("Bitcoin (CME)", "133741", TFF), ("Ether (CME)", "146021", TFF), ("S&P 500 E-mini", "13874A", TFF), ("Nasdaq-100 mini", "209742", TFF),
@@ -452,24 +450,24 @@ def cot():
             r.raise_for_status()
             rows = [(x["report_date_as_yyyy_mm_dd"][:10], float(x[lk]) - float(x[sk]), float(x["open_interest_all"])) for x in r.json() if float(x.get("open_interest_all") or 0) > 0]
             if len(rows) < 52:
-                raise ValueError(f"hanya {len(rows)} minggu")
+                raise ValueError(f"only {len(rows)} weeks")
             pct = [n / oi * 100 for _, n, oi in rows]
             rank = round(sum(p < pct[0] for p in pct[1:]) / len(pct[1:]) * 100)
             if rank >= 75:
-                label = "Condong long" if pct[0] > 0 else "Short berkurang (masih net short)"
+                label = "Leaning long" if pct[0] > 0 else "Shorts reduced"
             elif rank <= 25:
-                label = "Condong short" if pct[0] < 0 else "Long berkurang (masih net long)"
+                label = "Leaning short" if pct[0] < 0 else "Longs reduced"
             else:
-                label = "Netral"
+                label = "Neutral"
             out.append({"name": name, "who": who, "date": rows[0][0], "net": pct[0], "contracts": rows[0][1], "change": rows[0][1] - rows[1][1], "rank": rank, "label": label,
-                        "chart": chart_data(f"{name}: net posisi (% open interest)", [("Net % OI", [(d, n / oi * 100) for d, n, oi in rows[::-1]])], True)})
+                        "chart": chart_data(name, [("Net % OI", [(d, n / oi * 100) for d, n, oi in rows[::-1]])], True)})
         except Exception as ex:
             print(f"cot {name}: {ex}", file=sys.stderr)
     return out
 
 def macro_brief():
     themes, missing, charts = [], [], []
-    for fn, title in ((rates, "Suku bunga"), (liquidity, "Likuiditas"), (inflation, "Inflasi"), (labor, "Tenaga kerja"), (risk, "Risiko")):
+    for fn, title in ((rates, "Rates"), (liquidity, "Liquidity"), (inflation, "Inflation"), (labor, "Jobs"), (risk, "Risk")):
         try:
             themes.append(fn())
         except Exception as ex:
@@ -477,39 +475,40 @@ def macro_brief():
             missing.append(title)
     positions = cot()
     if not themes and not positions:
-        return '<div class="box bf"><h2>Briefing makro AS</h2><p>Data makro tidak tersedia pada pembaruan ini.</p></div>', "[]"
+        return '<div class="box bf"><h2>US macro brief</h2><p>Macro data is unavailable in this update.</p></div>', "[]"
+    day = lambda d: datetime.strptime(d, "%Y-%m-%d").strftime("%d %b %Y")
 
     def figure(c):
         charts.append(c)
         return f'<figure data-c="{len(charts) - 1}"><figcaption>{E(c["title"])}</figcaption><div class="leg"></div><div class="pl"></div></figure>'
 
-    pill = lambda tone, label: f'<span class="pill {tone}">{E(label)}</span>'
-    html_ = '<div class="bf"><h2>Briefing makro AS</h2>'
+    html_ = '<div class="bf"><h2>US macro brief</h2>'
     if themes:
         count = {t: sum(x["tone"] == t for x in themes) for t in ("sup", "neu", "cau")}
-        lead = "Sinyal makro mendukung aset berisiko." if count["sup"] >= 4 else "Sinyal makro meminta kehati-hatian." if count["cau"] >= 3 else "Sinyal makro bercampur."
-        watch = [f'<li><b>{E(x["name"])}</b>: {E(x["sub"])}.</li>' for x in themes if x["tone"] == "cau"]
+        lead = "Supportive" if count["sup"] >= 4 else "Cautious" if count["cau"] >= 3 else "Mixed"
+        watch = [f'{x["name"]}: {x["label"].lower()}' for x in themes if x["tone"] == "cau"]
         extreme = sorted((p for p in positions if p["rank"] >= 90 or p["rank"] <= 10), key=lambda p: -abs(p["rank"] - 50))[:2]
-        watch += [f'<li><b>Posisi {E(p["name"])}</b>: {E(p["label"].lower())}, lebih tinggi dari {p["rank"]}% minggu lain.</li>' for p in extreme]
-        html_ += (f'<small>Data FRED terbaru per {max(x["date"] for x in themes)}. Dibuat {datetime.now(WIB):%d/%m/%Y %H:%M} WIB.</small>'
-                  f'<div class="box lead"><p class="lede">{lead} Dari {len(themes)} tema, {count["sup"]} mendukung aset berisiko, {count["neu"]} netral, dan {count["cau"]} meminta kehati-hatian.</p>'
-                  + (f'<b>Yang perlu dicermati</b><ul>{"".join(watch)}</ul>' if watch else "") + "</div>"
-                  + '<div class="box">' + "".join(f'<div class="th"><b>{E(x["name"])}</b>{pill(x["tone"], x["label"])}<span>{E(x["num"])}</span><small>{E(x["sub"])}</small></div>' for x in themes) + "</div>")
+        watch += [f'{p["name"]}: {p["label"].lower()}' for p in extreme]
+        html_ += (f'<p class="sum"><b>{lead}.</b> {count["sup"]} supportive · {count["neu"]} neutral · {count["cau"]} caution'
+                  f'<small>FRED data to {day(max(x["date"] for x in themes))}</small></p>'
+                  + (f'<div class="watch"><small>Watch</small>{"".join(f"<span>{E(w)}</span>" for w in watch)}</div>' if watch else "")
+                  + '<div class="kp">' + "".join(f'<div class="{x["tone"]}"><small>{E(x["name"])}</small><b>{E(x["num"])}</b><small>{E(x["sub"])}</small><em>{E(x["label"])}</em></div>' for x in themes) + "</div>")
     if missing:
-        html_ += f'<p><small>Tema yang datanya gagal diambil: {", ".join(missing)}.</small></p>'
+        html_ += f'<p class="note">Could not load: {", ".join(missing)}.</p>'
+    html_ += '<div class="themes">'
     for x in themes:
-        html_ += (f'<h3>{E(x["name"])}</h3><div class="bf-cols"><div>{"".join(figure(c) for c in x["charts"])}</div>'
-                  f'<div class="box read"><b>Apa artinya</b>{"".join(f"<p>{E(t)}</p>" for t in x["text"])}</div></div>')
+        html_ += (f'<section><h3>{E(x["name"])}</h3><div class="bf-grid">{"".join(figure(c) for c in x["charts"])}</div>'
+                  f'<p class="note">{E(x["text"])}<br>{" · ".join(E(t) for t in x["stats"])}</p></section>')
+    html_ += '</div>'
     if positions:
-        rows = "".join(f'<tr><td><b>{E(p["name"])}</b><br><small>{p["who"]}</small></td><td>{E(p["label"])}</td><td>{p["net"]:+.1f}%</td><td>{p["rank"]}</td><td>{p["change"]:+,.0f}</td></tr>' for p in positions)
-        html_ += (f'<h3>Posisi pasar: siapa yang sudah menumpuk posisi</h3><small>CFTC Commitments of Traders, data per {max(p["date"] for p in positions)}. Persentil dihitung dari 3 tahun terakhir.</small>'
-                  f'<div class="box scroll"><table><tr><th>Pasar</th><th>Posisi</th><th>Net % OI</th><th>Persentil</th><th>Ubah seminggu (kontrak)</th></tr>{rows}</table>'
-                  '<p><b>Apa artinya:</b> persentil tinggi (mendekati 100) atau rendah (mendekati 0) berarti posisi sudah menumpuk ke satu arah, sehingga pembalikan bisa terasa tajam. Ini bukan sinyal arah. Short dana leverage di kripto dan indeks sering merupakan bagian dari transaksi lindung nilai (basis trade), jadi jangan dibaca sebagai taruhan turun murni.</p></div>'
-                  f'<div class="bf-grid">{"".join(figure(p["chart"]) for p in positions)}</div>')
+        rows = "".join(f'<tr><td>{E(p["name"])}</td><td>{E(p["label"])}</td><td>{p["net"]:+.1f}%</td><td>{p["rank"]}</td><td>{p["change"]:+,.0f}</td></tr>' for p in positions)
+        html_ += (f'<h3>Positioning (CFTC)</h3><div class="box scroll"><table><tr><th>Market</th><th>Position</th><th>Net / OI</th><th>3y percentile</th><th>Weekly change</th></tr>{rows}</table></div>'
+                  f'<p class="note">Near 0 or 100 means the trade is crowded and can reverse sharply; it is not a direction signal. Data to {day(max(p["date"] for p in positions))}. '
+                  'Leveraged funds (Gold and WTI: managed money); their shorts can be hedges.</p>'
+                  f'<details><summary>Positioning charts</summary><div class="bf-grid">{"".join(figure(p["chart"]) for p in positions)}</div></details>')
     else:
-        html_ += '<p><small>Data posisi CFTC tidak tersedia pada pembaruan ini.</small></p>'
-    html_ += ('<p><small>Sumber: FRED (St. Louis Fed), U.S. Treasury FiscalData, CFTC. Penilaian memakai aturan sederhana dari data, bukan ramalan dan bukan saran investasi. '
-              'Likuiditas bersih adalah hitungan umum, bukan angka resmi.</small></p></div>')
+        html_ += '<p class="note">CFTC positioning is unavailable in this update.</p>'
+    html_ += '<p class="note">Sources: FRED, US Treasury FiscalData, CFTC. Simple rules, not a forecast or investment advice.</p></div>'
     return html_, json.dumps(charts).replace("<", "\\u003c")
 
 def sources():
@@ -555,7 +554,7 @@ PAGE = r"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="view
 <title>Hola Bitches</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:light-dark(#f6f7f9,#090d13);--card:light-dark(#fff,#111823);--fg:light-dark(#141b26,#e8edf3);--dim:light-dark(#586476,#8d99ab);--a:light-dark(#00775f,#2ee6bd);--l:light-dark(#d7dde5,#222d3c)}
+:root{color-scheme:dark;--bg:light-dark(#f7f8fa,#0f1115);--card:light-dark(#fff,#171a21);--fg:light-dark(#1a1f29,#e6e8ec);--dim:light-dark(#5b6472,#8b93a3);--a:light-dark(#2563c9,#6ea8fe);--l:light-dark(#dde1e8,#262b36)}
 :root.light{color-scheme:light}
 *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 'IBM Plex Sans',sans-serif;border-top:3px solid var(--a)}
 .w{max-width:120rem;margin:auto;padding:0 2.5vw} a{color:inherit;text-decoration:none} a:hover{color:var(--a)}
@@ -567,18 +566,18 @@ button{font:inherit;font-size:13px;background:none;color:var(--fg);border:1px so
 nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--l);z-index:2;padding:.6rem 0}
 .row{display:flex;gap:.5rem;overflow-x:auto}
 .trend{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0} .trend a{border:1px solid var(--l);border-radius:2rem;padding:.2rem .8rem;font-size:13px} .trend b,li b{color:var(--a)}
-.hero{position:relative;height:23rem;display:flex;border-radius:12px;overflow:hidden;background:linear-gradient(120deg,#0b3b34,#122033)}
+.hero{position:relative;height:23rem;display:flex;border-radius:12px;overflow:hidden;background:linear-gradient(120deg,#1d2a44,#171a21)}
 .hero img{flex:1;min-width:0;object-fit:cover} .hero div{position:absolute;inset:auto 0 0;padding:4rem 1.5rem 1.2rem;background:linear-gradient(transparent,#000d);color:#fff} .hero em{color:#ddd}
 .top4{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:1rem;margin:.8rem 0 1.5rem} .top4 div{border-left:1px solid var(--l);padding-left:.8rem} .top4 em{display:block}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) 21rem;gap:2rem} @media(max-width:60rem){.cols{grid-template-columns:minmax(0,1fr)}.hero{height:17rem}.hero h1{font-size:1.5rem}}
 .box{background:var(--card);border:1px solid var(--l);border-radius:12px;padding:1rem;margin-bottom:1.2rem;overflow-wrap:anywhere} .lead{border-left:3px solid var(--a)}
 ul{padding-left:1.1rem} li{margin-bottom:.6rem} article{border-bottom:1px solid var(--l);padding:.9rem 0;overflow-wrap:anywhere} summary{cursor:pointer;font-size:12px;color:var(--a)}
 .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.8rem;margin:1rem 0} .nums>div{background:var(--card);border:1px solid var(--l);border-radius:10px;padding:.7rem}
-.nums strong{display:block;font-size:1.4rem} .up{color:#2fbf71} .down{color:#f0616d} svg{width:100%;height:34px;fill:none;stroke:currentColor;stroke-width:2}
+.nums strong{display:block;font-size:1.4rem} .up{color:#4cc38a} .down{color:#e5707a} svg{width:100%;height:34px;fill:none;stroke:currentColor;stroke-width:2}
 iframe{width:100%;height:85vh;border:0;border-radius:12px} .tv{height:540px;margin-bottom:1rem} .run h2{margin-top:1.5rem;color:var(--a)} [hidden]{display:none!important}
 .an{background:var(--card);border-left:3px solid var(--a);border-radius:6px;padding:.6rem .8rem;font-size:13px}
 .run article{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:1.5rem} @media(max-width:50rem){.run article{grid-template-columns:minmax(0,1fr)}}
-.tone{font-size:12px} .positif{color:#2fbf71} .negatif{color:#f0616d}
+.tone{font-size:12px} .positif{color:#4cc38a} .negatif{color:#e5707a}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr));gap:1rem;margin:1rem 0} .grid .box{margin:0;overflow-x:auto} .wide{grid-column:1/-1}
 table{width:100%;border-collapse:collapse;font-size:13px} td,th{text-align:right;padding:.3rem .4rem;border-bottom:1px solid var(--l)} td:first-child,th:first-child{text-align:left}
 .heat{display:flex;flex-wrap:wrap;gap:3px} .tile{min-height:5rem;display:grid;place-content:center;text-align:center;border-radius:4px;color:#fff}
@@ -591,7 +590,7 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 .scroll{overflow-x:auto} .wk{min-width:44rem} .wk td,.wk th{text-align:left;vertical-align:top;padding:.6rem}
 .charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr));gap:.9rem;margin-bottom:1.5rem} .charts.two{grid-template-columns:repeat(auto-fit,minmax(min(30rem,100%),1fr))}
 .ch{background:var(--card);border:1px solid var(--l);border-radius:14px;padding:.9rem .9rem 0;overflow:hidden} .ch>small:first-child{display:block} .ch strong{display:block;font-size:1.5rem} .ch svg{display:block;height:6rem;margin:.5rem -.9rem 0;width:calc(100% + 1.8rem)} .ch.big svg{height:15rem} .ch.big strong{font-size:2.4rem}
-.bar{display:grid;grid-template-columns:8rem 1fr 4.5rem;gap:.6rem;align-items:center;margin:.25rem 0;font-size:13px} .bar div{position:relative;height:.9rem} .bar i{position:absolute;top:0;bottom:0;border-radius:3px} .bar .pos{left:50%;background:#2fbf71} .bar .neg{right:50%;background:#f0616d}
+.bar{display:grid;grid-template-columns:8rem 1fr 4.5rem;gap:.6rem;align-items:center;margin:.25rem 0;font-size:13px} .bar div{position:relative;height:.9rem} .bar i{position:absolute;top:0;bottom:0;border-radius:3px} .bar .pos{left:50%;background:#4cc38a} .bar .neg{right:50%;background:#e5707a}
 .lead h2{font-size:2rem;color:var(--a)}
 .shocks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(24rem,100%),1fr));gap:1rem;align-items:start} .shocks .box{margin:0}
 .sk{display:grid;grid-template-columns:5.5rem 1.2rem 1fr;gap:.4rem;padding:.35rem 0;border-top:1px solid var(--l);font-size:13px}
@@ -603,26 +602,26 @@ input{font:inherit;width:100%;max-width:30rem;background:var(--card);color:var(-
 .map{min-width:52rem;height:auto;fill:none} .map text{fill:var(--fg);stroke:none;font-weight:600} .map foreignObject div{font-size:13px;line-height:1.35;color:var(--dim)} .map rect{fill:var(--card);stroke-width:2} .map .core{stroke:var(--a)} .map g{animation:pop .5s ease backwards} @keyframes pop{from{opacity:0;transform:translateX(-20px)}}
 .flow{stroke-width:2.5;stroke-dasharray:8 6;animation:run 1s linear infinite} @keyframes run{to{stroke-dashoffset:-14}}
 .gauge{text-align:center} .gauge svg{height:11rem;stroke-width:14} .gauge .needle{stroke:var(--fg);stroke-width:4;transform-origin:100px 100px;transform:rotate(var(--r));animation:swing 1.3s cubic-bezier(.3,1.5,.5,1)} @keyframes swing{from{transform:rotate(-85deg)}}
-.stack{display:grid;grid-template-columns:8rem 1fr;gap:.6rem;margin:.4rem 0;font-size:13px} .stack div{display:flex;border-radius:4px;overflow:hidden} .stack i{font-style:normal;text-align:center;color:#fff} i.positif{background:#2fbf71} i.netral{background:#596579} i.negatif{background:#f0616d}
+.stack{display:grid;grid-template-columns:8rem 1fr;gap:.6rem;margin:.4rem 0;font-size:13px} .stack div{display:flex;border-radius:4px;overflow:hidden} .stack i{font-style:normal;text-align:center;color:#fff} i.positif{background:#4cc38a} i.netral{background:#596579} i.negatif{background:#e5707a}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 .box{border-radius:8px} table{font-variant-numeric:tabular-nums} th{text-transform:uppercase;font-size:11px;letter-spacing:.06em;color:var(--dim);cursor:pointer}
 .scr{min-width:52rem} .scr tr[data-a],.scr tr[data-p]{cursor:pointer} .scr tr:hover td{filter:brightness(1.3)} .scr tr.sel td{box-shadow:inset 0 -2px var(--a)}
 .sp{width:7rem!important;height:1.8rem!important;fill:none} .rng{display:block;width:6rem;height:4px;background:var(--l);position:relative;margin-left:auto} .rng i{position:absolute;top:-3px;width:3px;height:10px;background:var(--a)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.8rem;margin:1rem 0} .tiles>div{background:var(--card);border:1px solid var(--l);border-radius:8px;padding:.8rem} .tiles b{display:block;font-size:1.5rem}
 .gl{stroke:var(--l)} .stats2{display:flex;gap:1.5rem;flex-wrap:wrap;font-size:13px;color:var(--dim)}
-.bias{display:grid;grid-template-columns:5rem 1fr 6.5rem;gap:.5rem;align-items:center;font-size:13px;margin:.25rem 0} .bias div{position:relative;height:.7rem;background:linear-gradient(90deg,transparent 49.7%,var(--l) 49.7% 50.3%,transparent 50.3%)} .bias i{position:absolute;top:0;bottom:0;animation:grow .7s ease backwards} .bias .pos{left:50%;background:#2fbf71} .bias .neg{right:50%;background:#f0616d} @keyframes grow{from{width:0}}
+.bias{display:grid;grid-template-columns:5rem 1fr 6.5rem;gap:.5rem;align-items:center;font-size:13px;margin:.25rem 0} .bias div{position:relative;height:.7rem;background:linear-gradient(90deg,transparent 49.7%,var(--l) 49.7% 50.3%,transparent 50.3%)} .bias i{position:absolute;top:0;bottom:0;animation:grow .7s ease backwards} .bias .pos{left:50%;background:#4cc38a} .bias .neg{right:50%;background:#e5707a} @keyframes grow{from{width:0}}
 .tm{position:relative;width:100%;aspect-ratio:16/8.5;min-height:28rem;margin:.6rem 0;overflow:hidden;border-radius:6px}
-.gh{position:absolute;background:#163c33;color:#fff;font:600 12px/22px 'IBM Plex Sans';padding:0 6px;overflow:hidden;white-space:nowrap}
+.gh{position:absolute;background:#232a38;color:#fff;font:600 12px/22px 'IBM Plex Sans';padding:0 6px;overflow:hidden;white-space:nowrap}
 .tl{position:absolute;display:grid;place-content:center;text-align:center;overflow:hidden;color:#fff;border:1px solid var(--bg);line-height:1.15;white-space:nowrap} .tl small{color:#fffc;font-size:.65em}
 .ln{width:100%;height:auto;fill:none;stroke-width:1.6;margin-top:.5rem} .ln text{fill:var(--dim);stroke:none;font-size:13px} .zero{stroke:var(--dim)}
 /* polish */
-h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{background:linear-gradient(180deg,light-dark(#fff,#141c2a),var(--card));border-radius:12px;box-shadow:0 8px 24px #0003}
+h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{background:linear-gradient(180deg,light-dark(#fff,#1b1f27),var(--card));border-radius:12px;box-shadow:0 8px 24px #0003}
 .box table td,.box table th{white-space:nowrap;padding:.5rem .6rem} .grid{grid-template-columns:repeat(auto-fit,minmax(min(34rem,100%),1fr))} .row{padding-block:.15rem}
 .charts.two{grid-template-columns:repeat(auto-fit,minmax(min(40rem,100%),1fr))} .chart{margin:0} .ct{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;border-bottom:1px solid var(--l);padding-bottom:.6rem} .ct h3{text-transform:uppercase;letter-spacing:.1em;font-size:.9rem;margin:0}
 .ln{touch-action:pan-y;stroke-width:1.8;stroke-linejoin:round} .ln text{font-family:'IBM Plex Sans';font-size:12px} .gl{stroke-dasharray:2 5} .cr{stroke:var(--dim);stroke-dasharray:4 3}
 .legend{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;font-size:13px;border-top:1px solid var(--l);padding-top:.6rem;min-height:2.4rem} .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:.4rem}
 .moves{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr));gap:.8rem;margin-bottom:1rem} .mv{margin:0;position:relative;display:flex;flex-direction:column;gap:.3rem} .mv>small{padding-right:2rem} .mv h3{margin:0;flex:1} .mv strong{font-size:1.5rem}
-.src{font:700 11px/18px 'IBM Plex Sans';width:18px;display:inline-block;text-align:center;border-radius:4px;color:#06251c;background:#2ee6bd} .src.P{background:#8fb4ff} .mv .src{position:absolute;top:.8rem;right:.8rem}
+.src{font:700 11px/18px 'IBM Plex Sans';width:18px;display:inline-block;text-align:center;border-radius:4px;color:#08162b;background:#6ea8fe} .src.P{background:#c4a7ff} .mv .src{position:absolute;top:.8rem;right:.8rem}
 .pbar{display:block;height:5px;min-width:7rem;background:var(--l);border-radius:9px;overflow:hidden} .pbar i{display:block;height:100%}
 .run{margin-top:2rem} .run section{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(24rem,100%),1fr));gap:.8rem} .run section h2{grid-column:1/-1;margin:1.2rem 0 0}
 .run article{display:flex;flex-direction:column;gap:.5rem;background:var(--card);border:1px solid var(--l);border-radius:12px;padding:1rem} .run article>div:first-child{flex:1}
@@ -633,9 +632,9 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 .stories{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(30rem,100%),1fr));gap:.8rem;align-items:start;margin-bottom:1.5rem} .stories .box{margin:0} summary small{display:block}
 .tline{list-style:none;border-left:2px solid var(--a);padding-left:1rem;margin-left:.3rem} .tline li{position:relative} .tline li::before{content:"";position:absolute;left:-1.4rem;top:.45rem;width:10px;height:10px;border-radius:50%;background:var(--a)}
 .mapwrap{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);gap:1rem} @media(max-width:60rem){.mapwrap{grid-template-columns:minmax(0,1fr)}} #place{max-height:36rem;overflow:auto}
-.wm{width:100%;height:auto} .wm path{fill:var(--l);stroke:var(--bg);stroke-width:.6} .wm path.hot{fill:#24594f} .wm g{cursor:pointer} .wm circle{fill:var(--a);fill-opacity:.75} .wm text{font-size:11px;text-anchor:middle;fill:#04231c;font-weight:700}
+.wm{width:100%;height:auto} .wm path{fill:var(--l);stroke:var(--bg);stroke-width:.6} .wm path.hot{fill:#2c4a73} .wm g{cursor:pointer} .wm circle{fill:var(--a);fill-opacity:.75} .wm text{font-size:11px;text-anchor:middle;fill:#08162b;font-weight:700}
 .cols30{display:flex;align-items:flex-end;gap:3px;height:8rem;margin:.8rem 0} .cols30 i{flex:1;background:var(--a);border-radius:3px 3px 0 0} #fng strong,#etf strong{font-size:2.6rem}
-.fg{height:10px;border-radius:9px;background:linear-gradient(90deg,#f0616d,#d9a520,#2fbf71);position:relative;margin:.6rem 0} .fg i{position:absolute;top:-4px;width:4px;height:18px;background:var(--fg)}
+.fg{height:10px;border-radius:9px;background:linear-gradient(90deg,#e5707a,#d9a520,#4cc38a);position:relative;margin:.6rem 0} .fg i{position:absolute;top:-4px;width:4px;height:18px;background:var(--fg)}
 /* kartu berita ringkas */
 .run section{grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr));gap:.6rem} .run h2{font-size:1.15rem}
 .run article{padding:.7rem .8rem;gap:.35rem;border-radius:8px} .run h3{font-size:.88rem;line-height:1.35;margin:0 0 .25rem}
@@ -645,21 +644,24 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 .stories{grid-template-columns:repeat(2,minmax(0,1fr))} @media(max-width:50rem){.stories{grid-template-columns:minmax(0,1fr)}}
 .mwrap{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:1rem;align-items:start;margin-bottom:1rem} #why{position:sticky;top:4rem;max-height:80vh;overflow:auto} @media(max-width:60rem){.mwrap{grid-template-columns:minmax(0,1fr)} #why{position:static}}
 .acards{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.5rem;margin-bottom:1rem}
-.acards .ac{display:block;text-align:left;border-radius:10px;padding:.6rem .7rem;white-space:normal;background:var(--card);color:var(--fg)} .acards .ac[aria-pressed=true]{border-color:var(--a);box-shadow:0 0 0 1px var(--a)} .ac strong{display:block;font-size:1.5rem} .ac.u strong{color:#2fbf71} .ac.d strong{color:#f0616d} .ac small{display:block}
-.ac i{display:flex;height:5px;margin:.35rem 0;background:var(--l);border-radius:9px;overflow:hidden} .ac em{background:#2fbf71} .ac u{background:#f0616d} #why .bias{grid-template-columns:6rem 1fr 2rem} #why .why{margin:0 0 .4rem 6.5rem} .bigv{font-size:2rem}
+.acards .ac{display:block;text-align:left;border-radius:10px;padding:.6rem .7rem;white-space:normal;background:var(--card);color:var(--fg)} .acards .ac[aria-pressed=true]{border-color:var(--a);box-shadow:0 0 0 1px var(--a)} .ac strong{display:block;font-size:1.5rem} .ac.u strong{color:#4cc38a} .ac.d strong{color:#e5707a} .ac small{display:block}
+.ac i{display:flex;height:5px;margin:.35rem 0;background:var(--l);border-radius:9px;overflow:hidden} .ac em{background:#4cc38a} .ac u{background:#e5707a} #why .bias{grid-template-columns:6rem 1fr 2rem} #why .why{margin:0 0 .4rem 6.5rem} .bigv{font-size:2rem}
 [data-src]::after{content:attr(data-src);display:block;grid-column:1/-1;width:100%;text-align:right;font-size:10px;letter-spacing:.04em;color:var(--dim);padding-top:.3rem} .tm[data-src]::after{position:absolute;right:4px;bottom:2px;width:auto;padding:0 6px;background:#000a;color:#fff;border-radius:4px}
 .rv{opacity:0;transform:translateY(14px);transition:opacity .5s,transform .5s,border-color .2s} .rv.in{opacity:1;transform:none} .box.rv.in:hover{border-color:var(--a)}
 .tl{transition:filter .15s,transform .15s} .tl:hover{filter:brightness(1.3);z-index:2;transform:scale(1.02)} #lag{width:14rem;vertical-align:middle;accent-color:var(--a)}
 .srcs{border-top:1px solid var(--l);margin-top:2rem;padding:1rem 0 2rem} .srcs>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem;margin-bottom:1rem} .srcs b{display:block} .srcs a{display:inline-block;margin:0 .7rem .2rem 0;font-size:12px;color:var(--dim)}
-.bf .lede{font:600 1.35rem/1.35 'Source Serif 4',serif;color:var(--fg)} .th{display:grid;grid-template-columns:15rem 11rem 13rem 1fr;gap:.6rem;align-items:center;padding:.6rem 0;border-bottom:1px solid var(--l)} .th:last-child{border:0}
-.pill{font-weight:600;font-size:13px} .pill::before{content:"● "} .pill.sup{color:#2fbf71} .pill.neu{color:var(--dim)} .pill.cau{color:#f08a4b}
-.bf>h3{margin-top:1.5rem} .bf-cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:1rem;align-items:start} .bf .read{font-size:14px}
-.bf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(24rem,100%),1fr));gap:.8rem}
-.bf figure{margin:0 0 .8rem;background:var(--card);border:1px solid var(--l);border-radius:10px;padding:.7rem} .bf-grid figure{margin:0} .bf figcaption{font-weight:600;font-size:13px}
-.bf .leg{display:flex;flex-wrap:wrap;gap:.2rem 1rem;font-size:12px;color:var(--dim)} .bf .leg i,.bf .tip i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
-.bf .pl{position:relative} .bf .pl svg{display:block;height:auto;touch-action:pan-y} .bf .pl text{fill:var(--dim);stroke:none;font:12px 'IBM Plex Sans',sans-serif} .bf .pl path{fill:none;stroke-width:1.8}
-.bf .tip{position:absolute;top:4px;background:var(--card);border:1px solid var(--l);border-radius:8px;padding:5px 8px;font-size:12px;pointer-events:none}
-@media(max-width:60rem){.bf-cols{grid-template-columns:minmax(0,1fr)}.th{grid-template-columns:1fr auto}.th>span:nth-of-type(2),.th>small{grid-column:1/-1}}
+.bf h2{font-size:1.15rem;margin-top:1rem} .bf h3{font-size:.95rem;margin:1.4rem 0 .5rem}
+.bf .sum{color:var(--fg);font-size:14px;margin:0 0 .5rem} .bf .sum small{margin-left:.7rem}
+.bf .watch{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;margin-bottom:.7rem} .bf .watch span{font-size:12px;border:1px solid var(--l);border-radius:2rem;padding:.05rem .6rem}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.5rem} .kp>div{background:var(--card);border:1px solid var(--l);border-top:2px solid var(--dim);border-radius:8px;padding:.5rem .65rem} .kp b,.kp small,.kp em{display:block} .kp b{font-size:1.15rem}
+.kp .sup{border-top-color:#4cc38a} .kp .sup em{color:#4cc38a} .kp .cau{border-top-color:#e7a15a} .kp .cau em{color:#e7a15a}
+.bf .note{font-size:12px;line-height:1.5;margin:.4rem 0 0}
+.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(34rem,100%),1fr));gap:0 1.5rem;align-items:start} .bf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr));gap:.6rem}
+.bf figure{margin:0;background:var(--card);border:1px solid var(--l);border-radius:8px;padding:.5rem .6rem} .bf figcaption{font-weight:600;font-size:12px}
+.bf .leg{display:flex;flex-wrap:wrap;gap:0 .8rem;font-size:11px;color:var(--dim)} .bf .leg i,.bf .tip i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+.bf .pl{position:relative} .bf .pl svg{display:block;height:auto;touch-action:pan-y} .bf .pl text{fill:var(--dim);stroke:none;font:11px 'IBM Plex Sans',sans-serif} .bf .pl path{fill:none;stroke-width:1.6}
+.bf .tip{position:absolute;top:4px;background:var(--card);border:1px solid var(--l);border-radius:6px;padding:4px 7px;font-size:11px;pointer-events:none}
+.bf .box{padding:.4rem .7rem;margin:0} .bf table{font-size:12px} .bf td,.bf th{padding:.3rem .5rem} .bf details{margin-top:.6rem}
 @media(prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}}
 </style>
 <div class="w head"><div><h1>Hola Bitches</h1><small>thx me latter by otosakayuu</small></div><div><small>@@DATE@@</small> <button id="theme">Light / dark</button></div></div>
@@ -873,7 +875,7 @@ const path=(a,w,h)=>{const lo=Math.min(...a),sp=Math.max(...a)-lo||1;return a.ma
 const chg=(a,k)=>(a[a.length-1]/a[Math.max(0,a.length-1-k)]-1)*100;
 const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
 function rsi(a){let u=0,d=0;a.slice(-15).forEach((v,i,l)=>{if(i){const c=v-l[i-1];c>0?u+=c:d-=c}});return u+d?100*u/(u+d):50}
-const spark=(a,c)=>`<svg class="sp" viewBox="0 0 100 30" preserveAspectRatio="none" style="color:${c<0?'#f0616d':'#2fbf71'}"><path d="${path(a,100,30)}"/></svg>`;
+const spark=(a,c)=>`<svg class="sp" viewBox="0 0 100 30" preserveAspectRatio="none" style="color:${c<0?'#e5707a':'#4cc38a'}"><path d="${path(a,100,30)}"/></svg>`;
 function score(a){
  if(pick!=='all'){const v=(C[pick]||{})[a];return v===undefined?null:v*FD[pick].dir}
  const l=parts(a);
@@ -907,8 +909,8 @@ function curve(){
  const all=CV.flatMap(r=>r.slice(1)),lo=Math.min(...all)-.2,hi=Math.max(...all)+.2,X=i=>50+i*(1090/(CV.length-1)),Y=v=>260-(v-lo)/(hi-lo)*240,d=c=>CV.map((r,i)=>`${i?'L':'M'}${X(i)} ${Y(r[c])}`).join('');
  const y=k=>(CV.find(r=>r[0]===k)||[])[1],spread=(a,b)=>y(a)!=null&&y(b)!=null?((y(a)-y(b))*100).toFixed(0)+' bp':'n/a';
  id('curve').innerHTML=`<div class="tiles">${CV.map(r=>`<div><small>${r[0]}</small><b>${r[1].toFixed(2)}%</b><span class="${r[1]<r[2]?'down':'up'}">${((r[1]-r[2])*100).toFixed(0)} bp / 1M</span></div>`).join('')}</div>
- <svg class="ln" id="cvs" viewBox="0 0 1180 290"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2ee6bd" stop-opacity=".3"/><stop offset="1" stop-color="#2ee6bd" stop-opacity="0"/></linearGradient></defs>${nice(lo,hi).map(v=>`<line class="gl" x1="50" x2="1140" y1="${Y(v)}" y2="${Y(v)}"/><text x="4" y="${Y(v)+4}">${v.toFixed(2)}%</text>`).join('')}<path d="${d(1)}L1140 260L50 260Z" style="fill:url(#cg);stroke:none"/>${[[3,'#8d99ab'],[2,'#5aa2ff'],[1,'#2ee6bd']].map(([c,col])=>`<path class="draw" pathLength="1" style="stroke:${col}" d="${d(c)}"/>`).join('')}${CV.map((r,i)=>`<circle cx="${X(i)}" cy="${Y(r[1])}" r="5" style="fill:#2ee6bd"/><text x="${X(i)}" y="284" text-anchor="middle">${r[0]}</text>`).join('')}<line class="cr" y1="10" y2="260" x1="-9" x2="-9"/></svg>
- <p id="cvr">Hover the curve to compare maturities.</p><small>10Y minus 2Y: <b>${spread('10Y','2Y')}</b> · 10Y minus 3M: <b>${spread('10Y','3M')}</b> · <span style="color:#2ee6bd">Now</span> · <span style="color:#5aa2ff">1 month ago</span> · 1 year ago</small>`;
+ <svg class="ln" id="cvs" viewBox="0 0 1180 290"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ea8fe" stop-opacity=".3"/><stop offset="1" stop-color="#6ea8fe" stop-opacity="0"/></linearGradient></defs>${nice(lo,hi).map(v=>`<line class="gl" x1="50" x2="1140" y1="${Y(v)}" y2="${Y(v)}"/><text x="4" y="${Y(v)+4}">${v.toFixed(2)}%</text>`).join('')}<path d="${d(1)}L1140 260L50 260Z" style="fill:url(#cg);stroke:none"/>${[[3,'#8d99ab'],[2,'#5aa2ff'],[1,'#6ea8fe']].map(([c,col])=>`<path class="draw" pathLength="1" style="stroke:${col}" d="${d(c)}"/>`).join('')}${CV.map((r,i)=>`<circle cx="${X(i)}" cy="${Y(r[1])}" r="5" style="fill:#6ea8fe"/><text x="${X(i)}" y="284" text-anchor="middle">${r[0]}</text>`).join('')}<line class="cr" y1="10" y2="260" x1="-9" x2="-9"/></svg>
+ <p id="cvr">Hover the curve to compare maturities.</p><small>10Y minus 2Y: <b>${spread('10Y','2Y')}</b> · 10Y minus 3M: <b>${spread('10Y','3M')}</b> · <span style="color:#6ea8fe">Now</span> · <span style="color:#5aa2ff">1 month ago</span> · 1 year ago</small>`;
  hover(id('cvs'),CV.length,50,1140,i=>id('cvr').innerHTML=`<b>${CV[i][0]}</b>: now ${CV[i][1].toFixed(2)}% · 1 month ago ${CV[i][2].toFixed(2)}% · 1 year ago ${CV[i][3].toFixed(2)}%`);
 }
 function bm(){
@@ -931,7 +933,7 @@ function fredview(){
 function bigChart(){
  const all=SERIES[asset]||Object.values(SERIES)[0];if(!all){id('big').innerHTML='Market data is unavailable.';return}
  const a=all.slice(-range),ma=a.map((_,i)=>{const j=all.length-a.length+i;return avg(all.slice(Math.max(0,j-49),j+1))}),lo=Math.min(...a,...ma),sp=Math.max(...a,...ma)-lo||1;
- const line=l=>l.map((v,i)=>`${i?'L':'M'}${(i/(l.length-1)*1000).toFixed(1)} ${(290-(v-lo)/sp*280).toFixed(1)}`).join(''),ch=chg(a,a.length),c=ch<0?'#f0616d':'#2fbf71';
+ const line=l=>l.map((v,i)=>`${i?'L':'M'}${(i/(l.length-1)*1000).toFixed(1)} ${(290-(v-lo)/sp*280).toFixed(1)}`).join(''),ch=chg(a,a.length),c=ch<0?'#e5707a':'#4cc38a';
  id('big').innerHTML=`<div class="row">${[[22,'1M'],[63,'3M'],[126,'6M'],[252,'1Y']].map(([v,l])=>`<button data-r="${v}" aria-pressed="${v===range}">${l}</button>`).join('')}</div><h2>${tr(asset)} <span id="val">${n(a[a.length-1])}</span> ${pc(ch)}</h2><svg id="bs" viewBox="0 0 1000 300" preserveAspectRatio="none" style="color:${c}">${[75,150,225].map(y=>`<line class="gl" x1="0" x2="1000" y1="${y}" y2="${y}"/>`).join('')}<path d="${line(a)}L1000 300L0 300Z" style="fill:${c};opacity:.1;stroke:none"/><path class="draw" pathLength="1" d="${line(a)}"/><path d="${line(ma)}" style="stroke:#d9a520;fill:none"/><line id="cross" y1="0" y2="300" x1="-9" x2="-9"/></svg><div class="stats2"><span>High <b>${n(Math.max(...a))}</b></span><span>Low <b>${n(Math.min(...a))}</b></span><span>RSI 14 <b>${rsi(all).toFixed(0)}</b></span><span style="color:#d9a520">Gold line: 50-day average</span></div>`;
  $('[data-r]').forEach(b=>b.onclick=()=>{range=+b.dataset.r;bigChart()});
  id('bs').onpointermove=e=>{const r=id('bs').getBoundingClientRect(),i=Math.max(0,Math.min(a.length-1,Math.round((e.clientX-r.left)/r.width*(a.length-1)))),x=i/(a.length-1)*1000;id('cross').setAttribute('x1',x);id('cross').setAttribute('x2',x);id('val').textContent=n(a[i])};
@@ -977,7 +979,7 @@ async function tape(){
   lines();
  }catch(e){id('tm').textContent='Hyperliquid is unavailable from this network.'}
 }
-const PAL=['#ff5d6c','#ffb020','#5aa2ff','#2ee6bd','#c58cff'],CSV={};
+const PAL=['#ff5d6c','#ffb020','#5aa2ff','#6ea8fe','#c58cff'],CSV={};
 const nice=(lo,hi)=>{const r=(hi-lo)/4||1,m=10**Math.floor(Math.log10(r)),st=[1,2,2.5,5,10].find(x=>x*m>=r)*m,o=[];for(let v=Math.ceil(lo/st)*st;v<=hi+st/100;v+=st)o.push(v);return o};
 const sign=v=>(v>0?'+':'')+v.toFixed(2)+'%';
 const when=t=>new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -1090,13 +1092,13 @@ $('button[data-c]').forEach(b=>b.onclick=()=>{cat=b.dataset.c;lim=20;filter()});
 id('more').onclick=()=>{lim+=60;filter()};
 id('q').oninput=filter;
 id('theme').onclick=()=>{try{localStorage.setItem('light',get()==='1'?'0':'1')}catch(e){}location.reload()};
-const BFCH=@@BFCH@@,BFC=['#5aa2ff','#ffb020','#2ee6bd','#c58cff'];
+const BFCH=@@BFCH@@,BFC=['#6ea8fe','#e7b45a','#a78bfa','#f08aa0'];
 function bfDraw(fig){
- const ch=BFCH[fig.dataset.c],W=innerWidth<700?360:640,H=W<500?220:250,L=W<500?40:52,R=12,T=10,B=24,all=ch.series.flatMap(s=>s.pts);if(!all.length)return;
+ const ch=BFCH[fig.dataset.c],W=360,H=170,L=40,R=8,T=8,B=20,all=ch.series.flatMap(s=>s.pts);if(!all.length)return;
  const xs=all.map(p=>+new Date(p[0])),x0=Math.min(...xs),x1=Math.max(...xs);let y0=Math.min(...all.map(p=>p[1])),y1=Math.max(...all.map(p=>p[1]));
  if(ch.zero){y0=Math.min(y0,0);y1=Math.max(y1,0)}const pd=(y1-y0)*.08||1;y0-=pd;y1+=pd;
  const X=t=>L+(t-x0)/(x1-x0||1)*(W-L-R),Y=v=>H-B-(v-y0)/(y1-y0)*(H-T-B),f=v=>Math.abs(v)>=1e4?(v/1e3).toFixed(0)+'k':Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.toFixed(2);
- const day=t=>new Date(t).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'2-digit'});
+ const day=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'2-digit'});
  let g=nice(y0,y1).map(v=>`<line class="${Math.abs(v)<1e-9?'zero':'gl'}" x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${f(v)}</text>`).join('');
  g+=[0,.5,1].map(k=>`<text x="${X(x0+(x1-x0)*k)}" y="${H-6}" text-anchor="${['start','middle','end'][k*2]}">${day(x0+(x1-x0)*k)}</text>`).join('');
  g+=ch.series.map((s,i)=>`<path style="stroke:${BFC[i]}" d="${s.pts.map((p,j)=>(j?'L':'M')+X(+new Date(p[0])).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('')}"/>`).join('');
@@ -1175,7 +1177,7 @@ def main():
     for n in (192, 512):
         (out / f"icon-{n}.png").write_bytes(png(n))
     (out / "manifest.json").write_text(json.dumps({"name": "Hola Bitches", "short_name": "Hola", "start_url": "./", "display": "standalone",
-        "background_color": "#090d13", "theme_color": "#090d13",
+        "background_color": "#0f1115", "theme_color": "#0f1115",
         "icons": [{"src": f"icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in (192, 512)]}))
     print("situs ditulis")
 
