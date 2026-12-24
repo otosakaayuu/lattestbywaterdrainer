@@ -538,6 +538,144 @@ def compare():
         print("compare HYPE", ex, file=sys.stderr)
     return json.dumps(out)
 
+TT_TOPICS = {"Tariffs and trade": r"tariff|trade|import|export", "China": r"china|chinese|xi\b|taiwan", "Russia and Ukraine": r"russia|ukraine|putin|zelensk", "Iran and Middle East": r"iran|israel|gaza|middle east|hezbollah",
+ "Fed and economy": r"\bfed\b|interest rate|inflation|econom|jobs|stock market|dollar", "Energy": r"\boil\b|energy|drill|gas\b|coal", "Immigration": r"border|immigra|migrant|deport", "Elections": r"elect|vot|endors|campaign|democrat|republican",
+ "Courts and justice": r"court|judge|justice|doj|fbi|lawsuit", "Tech and crypto": r"\bai\b|crypto|bitcoin|chip|tech", "Military and security": r"military|army|navy|troops|missile|nato|defen[cs]e", "Media": r"fake news|media|cnn|nbc|times"}
+TT_HOT = r"war|strike|attack|bomb|missile|military|sanction|tariff|threat|retaliat|destroy|emergency|invad|seize|shutdown|troops|nuclear|terror|enemy|warning|immediately|penalt"
+TT_WHY = {"Tariffs and trade": "Can move the dollar, import costs, exporters and supply chains.", "China": "Watch chips, industrial metals and risk appetite.", "Russia and Ukraine": "Watch oil, gas, grains and gold.",
+ "Iran and Middle East": "Watch oil first, then gold and volatility.", "Fed and economy": "Can shift rate expectations, yields and equities.", "Energy": "Direct line to crude, gas and energy stocks.", "Tech and crypto": "Watch semiconductors, Nasdaq and crypto.", "Military and security": "Watch defence stocks, oil and safe havens."}
+
+def tt_item(kind, when, title, text, url):
+    low = (title + " " + text).lower()
+    topics = [k for k, p in TT_TOPICS.items() if re.search(p, low)]
+    heat = min(10, len(re.findall(TT_HOT, low)) * 2 + (text.count("!") > 2) + (sum(c.isupper() for c in text) > len(text) * .25))
+    score = min(99, 25 + heat * 4 + sum(12 for t in topics if t in TT_WHY) + (25 if kind != "Truth" else 0) + (8 if len(text) > 400 else 0))
+    tone = ("Official" if kind != "Truth" else "Warning" if heat >= 4 else "Critical" if re.search(r"worst|corrupt|fake|disgrace|failed|radical|crooked|loser", low)
+            else "Campaign" if re.search(r"endors|vote|maga|campaign", low) else "Celebratory" if re.search(r"great|record|win|congratulat|best|honor", low) else "Statement")
+    return {"k": kind, "w": when, "title": title, "text": text, "u": url, "topics": topics, "heat": heat, "score": score, "tone": tone}
+
+def trump_items():
+    from zoneinfo import ZoneInfo
+    et, since, out, errors = ZoneInfo("America/New_York"), datetime.now(timezone.utc) - timedelta(days=90), [], []
+    at = lambda d: datetime.fromisoformat(d.replace("Z", "+00:00")).astimezone(et)
+    try:
+        r = requests.get("https://ix.cnn.io/data/truth-social/truth_archive.json", timeout=90)
+        r.raise_for_status()
+        for p in r.json():
+            when = at(p["created_at"])
+            text = clean(p.get("content", ""))
+            if when > since and len(text) > 25 and not text.startswith(("RT", "http")):
+                out.append(tt_item("Truth", when, text[:90].rsplit(" ", 1)[0] + ("…" if len(text) > 90 else ""), text, p.get("url", "")))
+    except Exception as ex:
+        errors.append("Truth Social archive"); print("truth:", ex, file=sys.stderr)
+    try:
+        r = requests.get("https://www.federalregister.gov/api/v1/documents.json", timeout=40, params=[("conditions[presidential_document_type][]", "executive_order"), ("conditions[president][]", "donald-trump"),
+            ("conditions[publication_date][gte]", since.strftime("%Y-%m-%d")), ("per_page", 100), ("fields[]", "title"), ("fields[]", "publication_date"), ("fields[]", "html_url"), ("fields[]", "abstract")])
+        r.raise_for_status()
+        for d in r.json().get("results", []):
+            out.append(tt_item("Order", at(d["publication_date"] + "T12:00:00+00:00"), d["title"], d.get("abstract") or d["title"], d["html_url"]))
+    except Exception as ex:
+        errors.append("Federal Register"); print("fedreg:", ex, file=sys.stderr)
+    try:
+        r = requests.get("https://www.whitehouse.gov/fact-sheets/feed/", timeout=30, headers={"User-Agent": "ai-news-reader/1.0"})
+        r.raise_for_status()
+        for e in feedparser.parse(r.content).entries:
+            t = e.get("published_parsed")
+            if t:
+                out.append(tt_item("Fact sheet", datetime.fromtimestamp(calendar.timegm(t), et), clean(e.title), clean(e.get("summary", "")), e.link))
+    except Exception as ex:
+        errors.append("White House"); print("whitehouse:", ex, file=sys.stderr)
+    return sorted(out, key=lambda x: x["w"], reverse=True), errors
+
+def trump_html():
+    items, errors = trump_items()
+    if not items:
+        return "<p>Trump tracker data is unavailable in this update.</p>"
+    now = datetime.now(timezone.utc)
+    week = [x for x in items if x["w"] > now - timedelta(days=7)]
+    prior = [x for x in items if now - timedelta(days=14) < x["w"] <= now - timedelta(days=7)]
+    tension = lambda l: round(sum(x["heat"] for x in l) / len(l) * 10) if l else 0
+    t_now, t_old = tension(week), tension(prior)
+    kpi = lambda v, l: f'<div><b data-n="{v}">{v}</b><small>{l}</small></div>'
+    def bars(counts, cls=""):
+        top = max((v for _, v in counts), default=1) or 1
+        return "".join(f'<button class="tbar {cls}" data-tf="{E(k)}"><span>{E(k)}</span><i><em style="width:{v/top*100:.0f}%"></em></i><b>{v}</b></button>' for k, v in counts if v)
+    topics = sorted(((k, sum(k in x["topics"] for x in items)) for k in TT_TOPICS), key=lambda p: -p[1])
+    tones = sorted(((k, sum(x["tone"] == k for x in items)) for k in ("Warning", "Critical", "Campaign", "Celebratory", "Statement", "Official")), key=lambda p: -p[1])
+    days = [(now - timedelta(days=d)).astimezone(items[0]["w"].tzinfo).date() for d in range(89, -1, -1)]
+    per = [sum(x["w"].date() == d for x in items) for d in days]
+    mx = max(per) or 1
+    act = "".join(f'<i style="height:{v/mx*100:.1f}%;animation-delay:{i*8}ms" title="{d:%d %b}: {v} items"></i>' for i, (d, v) in enumerate(zip(days, per)))
+    grid = [[0] * 24 for _ in range(7)]
+    for x in items:
+        if x["k"] == "Truth":
+            grid[x["w"].weekday()][x["w"].hour] += 1
+    gm = max(map(max, grid)) or 1
+    heat = "".join(f"<b>{d}</b>" + "".join(f'<i style="--o:{v/gm:.2f}" title="{d} {h:02d}:00 ET, {v} posts">{v or ""}</i>' for h, v in enumerate(row)) for d, row in zip("Mon Tue Wed Thu Fri Sat Sun".split(), grid))
+    heat += "<b></b>" + "".join(f"<u>{h if h % 6 == 0 else ''}</u>" for h in range(24))
+    def card(x):
+        why = next((TT_WHY[t] for t in x["topics"] if t in TT_WHY), "Mostly political signal; limited direct market link.")
+        tags = "".join(f"<span>{E(t)}</span>" for t in x["topics"][:4])
+        return (f'<article class="box tc" data-f="{E("|".join([x["k"], x["tone"], *x["topics"]]))}"><div class="tch"><em class="k{x["k"][0]}">{x["k"]}</em><b>{x["score"]}</b></div>'
+                f'<small>{x["w"]:%d %b, %H:%M} ET · {x["tone"]} · heat {x["heat"]}/10</small><h3><a href="{E(x["u"])}" target="_blank" rel="noopener">{E(x["title"])}</a></h3>'
+                f'<p>{E(x["text"][:260])}{"…" if len(x["text"]) > 260 else ""}</p><div class="why2"><b>Why it matters:</b> {why}</div><div class="tags">{tags}</div></article>')
+    ranked = sorted(week or items, key=lambda x: (x["score"], x["w"]), reverse=True)[:30]
+    level = "High" if t_now >= 40 else "Elevated" if t_now >= 20 else "Calm"
+    note = f'<small>Unavailable: {", ".join(errors)}.</small>' if errors else ""
+    return (f'<div class="kpis tk">{kpi(len(items), "Items, 90 days")}{kpi(sum(x["k"]=="Truth" for x in items), "Truth Social")}{kpi(sum(x["k"]=="Order" for x in items), "Executive orders")}{kpi(sum(x["k"]=="Fact sheet" for x in items), "Fact sheets")}{kpi(sum(x["score"]>=70 for x in week), "Score 70+, past 7 days")}</div>'
+        f'<div class="box tension"><div><small>Tension index, past 7 days</small><h2>{t_now}<i>/100</i> {level}</h2><small>{t_now - t_old:+d} vs the week before. From conflict and pressure words per post.</small></div><div class="meter2"><em style="width:{t_now}%"></em></div></div>'
+        f'<div class="box"><h3>Posting activity, 90 days</h3><div class="act">{act}</div></div><div class="box scroll"><h3>When posts land, day × hour (New York)</h3><div class="hm">{heat}</div></div>'
+        f'<div class="grid"><div class="box"><h3>Top topics · tap to filter</h3>{bars(topics)}</div><div class="box"><h3>Tone mix · tap to filter</h3>{bars(tones, "tn")}</div></div>'
+        f'<div class="row" id="tfbar"><button data-tf="">All</button><button data-tf="Truth">Truth Social</button><button data-tf="Order">Orders</button><button data-tf="Fact sheet">Fact sheets</button></div>'
+        f'<div class="tcards">{"".join(map(card, ranked))}</div>{note}<small>Scores, tones and notes are automatic keyword rules, not editorial judgement. Sources: CNN Truth Social archive, Federal Register, White House.</small>')
+
+def ai_news(data):
+    l = sorted(data.get("Tech & AI", []), key=lambda i: i[0], reverse=True)[:14]
+    return "".join(f'<li style="animation-delay:{n*90}ms">{src(i)}<br>{a(i)}</li>' for n, i in enumerate(l))
+
+add("Saham teknologi", "Salesforce:CRM,Adobe:ADBE,Qualcomm:QCOM,ASML:ASML,Arm:ARM,Super Micro:SMCI,CrowdStrike:CRWD,Snowflake:SNOW,Uber:UBER,Shopify:SHOP,IBM:IBM,Cisco:CSCO,Texas Instruments:TXN,Applied Materials:AMAT,Dell:DELL")
+add("Other stocks", "Goldman Sachs:GS,Bank of America:BAC,Mastercard:MA,Chevron:CVX,Johnson & Johnson:JNJ,Pfizer:PFE,UnitedHealth:UNH,Costco:COST,Coca-Cola:KO,McDonald's:MCD,Disney:DIS,Boeing:BA,Lockheed Martin:LMT,Caterpillar:CAT,Robinhood:HOOD,MARA:MARA,Riot:RIOT,BlackRock:BLK,Apollo:APO,Blackstone:BX,KKR:KKR")
+add("ETFs", "SPY:SPY,Nasdaq 100 QQQ:QQQ,Semiconductors SMH:SMH,Small caps IWM:IWM,Emerging markets:EEM,Long Treasuries:TLT,High yield:HYG,Gold ETF:GLD,Uranium:URA,ARK Innovation:ARKK,Defence:ITA")
+add("Indeks", "CAC 40:^FCHI,Euro Stoxx 50:^STOXX50E,Sensex:^BSESN,ASX 200:^AXJO,Straits Times:^STI")
+
+RISK = r"war|missile|strike|sanction|tariff|ceasefire|troops|nuclear|military|invasion|conflict|geopolit|nato|taiwan|iran|russia|ukraine|israel|gaza|export control|rare earth"
+def gnews(q):
+    try:
+        got = fetch("Google News", "https://news.google.com/rss/search?q=" + requests.utils.quote(q + " when:3d") + "&hl=en-US&gl=US&ceid=US:en")
+    except Exception as ex:
+        print("gnews:", ex, file=sys.stderr)
+        return []
+    out = []
+    for i in got:
+        title, _, source = i[2].rpartition(" - ")
+        out.append((i[0], source or "Google News", title or i[2], i[3], "", ""))
+    return out
+
+def desk(title, items):
+    if not items:
+        return "<p>This desk has no stories in this update.</p>"
+    groups = cluster(items)[:14]
+    def story(g):
+        names = list(dict.fromkeys(i[1] for i in g))
+        text = next((i[4] for i in g if i[4]), "")
+        return f'<article class="fade"><h3>{a(g[0])}</h3><p>{E(text)}</p><small>{E(", ".join(names[:4]))} · {len(names)} outlet{"s" if len(names)>1 else ""} covering it</small></article>'
+    recent = sorted(items, reverse=True)[:14]
+    lead = next((i[4] for g in groups for i in g if i[4]), groups[0][0][2])
+    side = "".join(f"<li>{a(i)}<br><small>{E(i[1])}</small></li>" for i in recent)
+    return (f'<div class="desk"><div><p class="lede">{E(lead)}</p>{"".join(map(story, groups))}</div>'
+            f'<aside class="box"><h3>Latest sources · {len({i[1] for i in items})}</h3><ul class="srcl">{side}</ul></aside></div>')
+
+def desks(data):
+    wr = [i for c in ("World", "Politics", "Economy and markets") for i in data.get(c, []) if re.search(RISK, i[2], re.I)]
+    wr += gnews("geopolitical risk OR sanctions OR ceasefire OR tariffs")
+    pe = gnews('"private equity" OR "private credit" OR buyout')
+    for name, url in (("Private Equity Wire", "https://www.privateequitywire.co.uk/feed/"), ("PE Insights", "https://pe-insights.com/feed/")):
+        try:
+            pe += fetch(name, url)
+        except Exception as ex:
+            print(name, ex, file=sys.stderr)
+    return desk("World risk", wr), desk("Private equity", pe)
+
 def render(data, failed):
     load_market()
     load_macro()
@@ -563,7 +701,7 @@ def render(data, failed):
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:200]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"BRIEF": brief, "BFCH": bfch, "DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
-        "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "CMP": compare(), "SOURCES": sources(), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "CMP": compare(), "SOURCES": sources(), "TRUMP": trump_html(), "AINEWS": ai_news(data), **dict(zip(("RISKDESK", "PEDESK"), desks(data))), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} articles from {len({i[1] for i in lead})} sources", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
         "ODDS": f"<section class='box'><h2>Polymarket odds</h2><ul>{o}</ul><em>Market prices at last update, not certainties.</em></section>" if o else ""}
@@ -717,9 +855,24 @@ html{font-size:13.5px} body{font-size:13px}
 .tenors{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:.5rem;margin-bottom:1rem} .tenors>div{background:rgba(var(--c),var(--o));border:1px solid var(--l);border-radius:10px;padding:.6rem;text-align:center} .tenors b{display:block;font-size:1.35rem} .tenors i{font-size:.7em;font-style:normal;color:var(--dim)} .tenors span{font-size:11px;color:var(--dim)}
 [data-page="outlook"]:not([hidden]){columns:2 34rem;column-gap:1rem} [data-page="outlook"] .grid{display:contents} [data-page="outlook"] .box{break-inside:avoid;margin:0 0 1rem;display:inline-block;width:100%} [data-page="outlook"] h2,[data-page="outlook"] .tiles,[data-page="outlook"] #cal,[data-page="outlook"] .box:has(#fredview),[data-page="outlook"]>small{column-span:all}
 .radar{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(25rem,100%),1fr));gap:1rem;align-items:start} .radar .box{margin:0;overflow:hidden} .radar table{width:100%;table-layout:auto} .radar td:first-child{white-space:normal!important;overflow-wrap:anywhere} .radar ol{padding-left:1.2rem;margin:0}
+[data-page="outlook"].more:not([hidden]){columns:1}
+.hud{display:flex;gap:1.5rem;align-items:center;flex-wrap:wrap;margin:1rem 0} .sweep{width:11rem;aspect-ratio:1;border-radius:50%;position:relative;overflow:hidden;border:1px solid var(--a);background:repeating-radial-gradient(circle,transparent 0 1.3rem,#2ee6bd22 1.35rem 1.4rem)}
+.sweep i{position:absolute;inset:0;background:conic-gradient(#2ee6bd99,transparent 90deg);animation:spin 3s linear infinite} @keyframes spin{to{transform:rotate(360deg)}} .sweep b{position:absolute;width:8px;height:8px;border-radius:50%;background:#2ee6bd;top:28%;left:64%;animation:blip 3s infinite} .sweep b:nth-of-type(2){top:66%;left:35%;animation-delay:1.1s} .sweep b:nth-of-type(3){top:45%;left:20%;animation-delay:2s} @keyframes blip{0%,100%{opacity:.1}15%{opacity:1;box-shadow:0 0 12px #2ee6bd}}
+.fade,.feed li{animation:rise .5s ease backwards} @keyframes rise{from{opacity:0;transform:translateY(12px)}} .feed{columns:2 24rem;padding-left:1.1rem} .feed li{break-inside:avoid}
+.skel{display:block;height:.9rem;margin:.6rem 0;border-radius:6px;background:linear-gradient(90deg,var(--l),#ffffff1c,var(--l));background-size:200% 100%;animation:sh 1.2s linear infinite} @keyframes sh{to{background-position:-200% 0}}
+.tk b{font-size:1.6rem!important} .tension{display:grid;grid-template-columns:minmax(14rem,1fr) 2fr;gap:1.5rem;align-items:center} .tension h2{font-size:2.2rem;margin:0} .tension i{font-size:1rem;font-style:normal;color:var(--dim)} .meter2{height:14px;border-radius:9px;background:var(--l);overflow:hidden} .meter2 em{display:block;height:100%;background:linear-gradient(90deg,#2fbf71,#d9a520,#f0616d);animation:grow 1.2s ease}
+.act{display:flex;align-items:flex-end;gap:2px;height:8rem} .act i{flex:1;min-height:1px;background:#d94a4a;border-radius:2px 2px 0 0;animation:up .6s ease backwards} @keyframes up{from{height:0}}
+.hm{display:grid;grid-template-columns:2.5rem repeat(24,minmax(1.4rem,1fr));gap:3px;min-width:44rem;align-items:center} .hm i{aspect-ratio:1.3;border-radius:4px;display:grid;place-content:center;font-style:normal;font-size:10px;background:rgba(240,80,80,calc(var(--o) * .9 + .06))} .hm u{text-decoration:none;font-size:10px;color:var(--dim)}
+.tbar{display:grid;grid-template-columns:10rem 1fr 3rem;gap:.6rem;align-items:center;width:100%;border:0;text-align:left;border-radius:6px;padding:.2rem} .tbar i{height:6px;background:var(--l);border-radius:9px;overflow:hidden} .tbar em{display:block;height:100%;background:#f06c86;animation:grow .9s ease} .tbar.tn em{background:#2ee6bd} .tbar b{text-align:right}
+.tcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(27rem,100%),1fr));gap:1rem;margin:1rem 0} .tc{margin:0;display:flex;flex-direction:column;gap:.4rem} .tch{display:flex;justify-content:space-between} .tch em{font-style:normal;font-size:11px;font-weight:700;padding:.1rem .5rem;border-radius:5px;background:#c0392b;color:#fff} .tch em.kO{background:#2563a8} .tch em.kF{background:#a9780f} .why2{border-top:1px solid var(--l);padding-top:.4rem} .why2 b{color:#f06c86} .tags span{display:inline-block;font-size:10px;border:1px solid var(--l);border-radius:4px;padding:0 .4rem;margin:0 .3rem .3rem 0;text-transform:uppercase}
+@media(max-width:50rem){.tension{grid-template-columns:1fr}}
+.mwrap{grid-template-columns:minmax(0,1fr)!important} #why{position:static!important;max-height:none!important;overflow:visible!important;columns:3 20rem} #why>h3,#why>small:first-of-type{column-span:all}
+#rank{columns:2 26rem;column-gap:2rem} .rk{display:grid;grid-template-columns:1.8rem 6rem 1fr 3.5rem;gap:.6rem;align-items:center;width:100%;border:0;border-radius:6px;padding:.15rem .3rem;break-inside:avoid;text-align:left} .rk u{text-decoration:none;color:var(--dim)} .rk i{position:relative;height:.6rem;background:linear-gradient(90deg,transparent 49.7%,var(--dim) 49.7% 50.3%,transparent 50.3%)} .rk em{position:absolute;top:0;bottom:0;animation:grow .7s ease backwards} .rk .pos{left:50%;background:#2fbf71} .rk .neg{right:50%;background:#f0616d} .rk b{text-align:right} .rk[aria-pressed=true]{background:var(--l);color:var(--fg)}
+.lq{transition:all .6s ease;gap:.2rem} .lq strong{font-size:.85em;display:block} .lq small{font-size:.5em} .vt{height:18rem!important;min-height:0!important}
+.desk{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:2rem;align-items:start} @media(max-width:60rem){.desk{grid-template-columns:minmax(0,1fr)}} .lede{font:600 1.45rem/1.45 'Source Serif 4',serif;color:var(--fg);border-bottom:1px solid var(--l);padding-bottom:1rem} .desk article h3{font-size:1.15rem} .desk article p{color:var(--fg)} .srcl{list-style:none;padding:0} .srcl li{border-bottom:1px solid var(--l);padding:.5rem 0} .srcl a{color:var(--a)}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
-<nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="radar">Radar</button></div></nav>
+<nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="radar">Radar</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button></div></nav>
 <main class="w">
 <div data-page="today">@@SHORT@@<div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
 <div class="hero">@@COVER@@<div><em>Today's focus</em><h1>@@LEADH@@</h1></div></div><div class="top4">@@TOP@@</div>
@@ -733,13 +886,18 @@ html{font-size:13.5px} body{font-size:13px}
 <div data-mk="pred"><div class="tiles" id="pstat"></div><h3>Biggest moves</h3><div class="moves" id="moves"></div><div class="row" id="ps"></div><div class="pboard" id="pm"></div><small>Kalshi (K) and Polymarket (P) combined. Each card lists the most traded markets in that category. Snapshot from the last site update.</small><div class="box scroll"><h3>Most traded</h3><table id="ptop"></table></div></div>
 <div data-mk="scr"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
 <input id="sq" type="search" placeholder="Search the screener" aria-label="Search the screener"><div class="row" id="cls"></div><div class="box scroll"><table class="scr" id="scr"></table></div>
+<h2>Liquidations (live)</h2><div class="box"><div class="ct"><div><h3>Liquidation heatmap</h3><small id="lqs">Connecting…</small></div><div class="row"><button data-lq="ex">Exchange</button><button data-lq="coin">Coin</button></div></div><div class="tm" id="lqm"></div><div class="kpis" id="lqk"></div><div class="scroll" id="lqt"></div></div>
+<h2>24h volume by venue</h2><div class="grid"><div class="box"><h3>CEX spot</h3><div class="tm vt" id="vs"></div></div><div class="box"><h3>CEX derivatives</h3><div class="tm vt" id="vd"></div></div><div class="box wide"><h3>DEX</h3><div class="tm vt" id="vx"></div></div></div>
 <h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div></div></div></div>
 <div data-page="macro"><div class="row seg" id="mt"><button data-j="bias">Asset bias</button><button data-j="brief">US macro brief</button><button data-j="curve">Yield curve</button><button data-j="btc">BTC vs M2</button><button data-j="ind">Indicators</button></div><div data-mc="bias"><h2>Where assets lean after the latest FRED data</h2>
-<div class="tiles" id="msum"></div><div class="mwrap"><div id="flow"></div><div class="box" id="why"></div></div>
+<div class="tiles" id="msum"></div><div class="box"><h3>Ranking: strongest to weakest</h3><div id="rank"></div></div><div class="mwrap"><div id="flow"></div><div class="box" id="why"></div></div>
 </div><div data-mc="brief">@@BRIEF@@</div><div data-mc="curve"><div class="box"><h3>US Treasury yield curve</h3><div id="curve"></div></div></div><div data-mc="btc"><div class="box"><h3>Bitcoin vs US M2 money supply</h3><div id="bm"></div></div>
 </div><div data-mc="ind"><div class="box scroll"><h3>Indicators. Select a row to isolate its effect.</h3><table class="scr" id="ind"></table></div></div></div>
-<div data-page="radar"><h2>Radar</h2><div class="radar" id="radar"></div></div>
-<div data-page="outlook">@@FULL@@<div class="grid"><div class="box" id="fng">Loading Fear and Greed…</div><div class="box" id="etf"></div></div><h2>On-chain and market structure</h2><div class="tiles" id="chain"></div><div class="grid"><div class="box" id="stable"></div><div class="box" id="tvl"></div></div><h2>Upcoming catalysts</h2><div id="cal" class="grid"></div></div>
+<div data-page="trump"><h2>Trump tracker</h2>@@TRUMP@@</div>
+<div data-page="risk"><h2>World risk</h2>@@RISKDESK@@</div>
+<div data-page="pe"><h2>Private equity and private credit</h2>@@PEDESK@@</div>
+<div data-page="radar"><div class="hud"><div class="sweep"><i></i><b></b><b></b><b></b></div><div><h2>AI radar</h2><p>Models, papers, apps and code that are moving right now.</p><button id="spin">Surprise me</button><div id="spot"></div></div></div><div class="box"><h3>AI headlines</h3><ul class="feed">@@AINEWS@@</ul></div><div class="radar" id="radar"></div></div>
+<div data-page="outlook">@@FULL@@<div class="grid"><div class="box" id="fng">Loading Fear and Greed…</div><div class="box" id="etf"></div></div><h2>On-chain and market structure</h2><div class="tiles" id="chain"></div><div class="grid"><div class="box" id="stable"></div><div class="box" id="tvl"></div></div><h2>Upcoming catalysts</h2></div><div data-page="outlook" class="more"><h2>Market pulse</h2><div class="radar" id="mkt"></div><h2>Upcoming catalysts</h2><div id="cal" class="grid"></div></div>
 </main>
 <script>
 const $=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x),done={};
@@ -940,6 +1098,7 @@ function macro(){
  id('msum').innerHTML=tile('Indicators rising / falling',`<span class="up">${vals.filter(f=>f.dir>0).length}</span> / <span class="down">${vals.filter(f=>f.dir<0).length}</span>`)+tile('Assets leaning up',all.filter(o=>o.x>=.25).length)+tile('Assets leaning down',all.filter(o=>o.x<=-.25).length)+(all.length?tile('Strongest',`${all[0].a} <span class="up">${all[0].x.toFixed(2)}</span>`)+tile('Weakest',`${all.at(-1).a} <span class="down">${all.at(-1).x.toFixed(2)}</span>`):'');
  id('flow').innerHTML=SECTIONS.map(sec=>`<h3>${sec.label}</h3><div class="acards">`+sec.assets.map(a=>({a:a.id,x:score(a.id)})).filter(o=>o.x!==null).sort((p,q)=>q.x-p.x).map(o=>{const p=parts(o.a),u=p.filter(z=>z.c>0).length,d=p.length-u;
   return`<button data-w="${o.a}" aria-pressed="${o.a===why}" class="ac ${o.x>=.25?'u':o.x<=-.25?'d':''}"><span>${o.a}</span><strong>${o.x>0?'+':''}${o.x.toFixed(2)}</strong><small>${word(o.x)}</small><i><em style="flex:${u}"></em><u style="flex:${d}"></u></i><small>${u} push up · ${d} push down</small></button>`}).join('')+'</div>').join('');
+ id('rank').innerHTML=all.map((o,i)=>`<button class="rk" data-w="${o.a}" aria-pressed="${o.a===why}"><u>${i+1}</u><span>${o.a}</span><i><em class="${o.x<0?'neg':'pos'}" style="width:${Math.min(Math.abs(o.x),2)*25}%;animation-delay:${i*30}ms"></em></i><b class="${o.x>0?'up':o.x<0?'down':''}">${o.x>0?'+':''}${o.x.toFixed(2)}</b></button>`).join('');
  const p=parts(why),total=p.reduce((t,z)=>t+z.c,0);
  id('why').innerHTML=`<h3>Why ${why} scores ${score(why)===null?'n/a (fewer than 3 indicators)':score(why).toFixed(2)}</h3><small>Each moving indicator has a fixed weight from -2 to +2. Contribution = weight × direction. Score = ${total} ÷ ${p.length||0} indicators.</small>`+p.map(z=>`<div class="bias"><span title="${NAMES[z.k]||z.k}">${z.k}</span><div><i class="${z.c<0?'neg':'pos'}" style="width:${Math.abs(z.c)*25}%"></i></div><b class="${z.c<0?'down':'up'}">${z.c>0?'+':''}${z.c}</b></div><small class="why">${NAMES[z.k]||z.k} is ${z.d>0?'rising':'falling'}, weight ${z.w>0?'+':''}${z.w}</small>`).join('');
  $('[data-p]').forEach(r=>r.onclick=()=>{pick=r.dataset.p;macro()});
@@ -1154,29 +1313,71 @@ $('[data-j]').forEach(b=>b.onclick=()=>mctab(b.dataset.j));mctab('bias');
 const ext=(u,t)=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`,usd=x=>'$'+big(x),chip=x=>x==null?'':pc(x);
 const day=k=>new Date(Date.now()-k*864e5).toISOString().slice(0,10);
 const llama=kind=>J(`https://api.llama.fi/overview/${kind}?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true`).then(d=>table(['Protocol','24h','Change'],d.protocols.filter(p=>p.total24h).sort((a,b)=>b.total24h-a.total24h).slice(0,10).map(p=>[esc(p.name),usd(p.total24h),chip(p.change_1d)])));
-const RADAR=[
+const MKT=[
  ['Trending coins','CoinGecko',()=>J('https://api.coingecko.com/api/v3/search/trending').then(d=>table(['Coin','Rank','24h'],d.coins.slice(0,10).map(({item:i})=>[esc(i.name+' ('+i.symbol+')'),i.market_cap_rank||'-',chip(i.data?.price_change_percentage_24h?.usd)])))],
  ['Bitcoin implied volatility','Deribit DVOL',()=>J(`https://www.deribit.com/api/v2/public/get_volatility_index_data?currency=BTC&resolution=43200&start_timestamp=${Date.now()-2592e6}&end_timestamp=${Date.now()}`).then(d=>{const v=d.result.data.map(x=>x[4]);return`<strong class="bigv">${v.at(-1).toFixed(1)}</strong> ${pc((v.at(-1)/v[0]-1)*100)} <small>30 days</small><svg class="ln" viewBox="0 0 600 130"><path style="stroke:var(--a)" d="${path(v,600,130)}"/></svg><small>Higher means options traders expect bigger swings.</small>`})],
  ['Top DEXs by volume','DefiLlama',()=>llama('dexs')],
  ['Protocols earning the most fees','DefiLlama',()=>llama('fees')],
  ['Largest chains by value locked','DefiLlama',()=>J('https://api.llama.fi/v2/chains').then(d=>table(['Chain','TVL'],d.sort((a,b)=>b.tvl-a.tvl).slice(0,10).map(c=>[esc(c.name),usd(c.tvl)])))],
- ['Currencies per US dollar','Frankfurter · ECB rates',()=>J(`https://api.frankfurter.app/${day(10)}..?from=USD&to=IDR,EUR,JPY,GBP,CNY,SGD,AUD,CHF`).then(d=>{const k=Object.keys(d.rates).sort(),a=d.rates[k[0]],b=d.rates[k.at(-1)];return table(['Currency','Rate','vs USD, week'],Object.keys(b).map(c=>[c,n(b[c],4),pc((a[c]/b[c]-1)*100)]))})],
- ['Hacker News front page','Hacker News · Algolia',()=>J('https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10').then(d=>'<ol>'+d.hits.map(h=>`<li>${ext(h.url||'https://news.ycombinator.com/item?id='+h.objectID,h.title)}<br><small>${h.points} points · ${h.num_comments} comments</small></li>`).join('')+'</ol>')],
+ ['Currencies per US dollar','Frankfurter · ECB rates',()=>J(`https://api.frankfurter.app/${day(10)}..?from=USD&to=IDR,EUR,JPY,GBP,CNY,SGD,AUD,CHF`).then(d=>{const k=Object.keys(d.rates).sort(),a=d.rates[k[0]],b=d.rates[k.at(-1)];return table(['Currency','Rate','vs USD, week'],Object.keys(b).map(c=>[c,n(b[c],4),pc((a[c]/b[c]-1)*100)]))})]
+];
+const RADAR=[
+ ['AI on Hacker News','Hacker News · Algolia',()=>J('https://hn.algolia.com/api/v1/search?tags=front_page&query=AI&hitsPerPage=10').then(d=>'<ol>'+d.hits.map(h=>`<li>${ext(h.url||'https://news.ycombinator.com/item?id='+h.objectID,h.title)}<br><small>${h.points} points · ${h.num_comments} comments</small></li>`).join('')+'</ol>')],
  ['Trending AI models','Hugging Face',()=>J('https://huggingface.co/api/models?sort=trendingScore&limit=10').then(d=>table(['Model','Likes','Downloads'],d.map(m=>[ext('https://huggingface.co/'+m.id,m.id.split('/').pop()),big(m.likes),big(m.downloads||0)])))],
  ['New AI projects this month','GitHub',()=>J(`https://api.github.com/search/repositories?q=topic:ai+created:>${day(30)}&sort=stars&per_page=10`).then(d=>'<ol>'+d.items.map(r=>`<li>${ext(r.html_url,r.full_name)} <small>★ ${big(r.stargazers_count)}</small><br><small>${esc((r.description||'').slice(0,90))}</small></li>`).join('')+'</ol>')],
- ['Earthquakes above M4.5, last 24h','USGS',()=>J('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson').then(d=>table(['Place','Magnitude'],d.features.sort((a,b)=>b.properties.mag-a.properties.mag).slice(0,10).map(f=>[ext(f.properties.url,f.properties.place||'Unknown'),f.properties.mag.toFixed(1)])))]
+ ['Papers people are reading','Hugging Face',()=>J('https://huggingface.co/api/daily_papers?limit=8').then(d=>'<ol>'+d.map(p=>`<li>${ext('https://huggingface.co/papers/'+p.paper.id,p.paper.title)}<br><small>▲ ${p.paper.upvotes||0}</small></li>`).join('')+'</ol>')],
+ ['Trending AI apps','Hugging Face Spaces',()=>J('https://huggingface.co/api/spaces?sort=trendingScore&limit=10').then(d=>table(['App','Likes'],d.map(m=>[ext('https://huggingface.co/spaces/'+m.id,m.id.split('/').pop()),big(m.likes)])))],
+ ['Trending datasets','Hugging Face',()=>J('https://huggingface.co/api/datasets?sort=trendingScore&limit=10').then(d=>table(['Dataset','Likes'],d.map(m=>[ext('https://huggingface.co/datasets/'+m.id,m.id.split('/').pop()),big(m.likes)])))]
 ];
-let radarOn=false;
-function radar(){
- if(radarOn)return;radarOn=true;
- id('radar').innerHTML=RADAR.map((r,i)=>`<div class="box" data-src="${r[1]} · live"><h3>${r[0]}</h3><div id="rd${i}">Loading…</div></div>`).join('');
- RADAR.forEach((r,i)=>r[2]().then(h=>id('rd'+i).innerHTML=h).catch(()=>id('rd'+i).textContent='This source is unavailable right now.'));
+function panels(list,el,p){id(el).innerHTML=list.map((r,i)=>`<div class="box fade" style="animation-delay:${i*90}ms" data-src="${r[1]} · live"><h3>${r[0]}</h3><div id="${p}${i}"><span class="skel"></span><span class="skel"></span><span class="skel"></span></div></div>`).join('');
+ list.forEach((r,i)=>r[2]().then(h=>id(p+i).innerHTML=h).catch(()=>id(p+i).textContent='This source is unavailable right now.'))}
+let mktOn=false,radarOn=false;
+id('spin').onclick=async()=>{id('spot').textContent='Scanning…';try{const d=await J('https://huggingface.co/api/models?sort=trendingScore&limit=50'),m=d[Math.floor(Math.random()*d.length)];id('spot').innerHTML=`<div class="box fade">${ext('https://huggingface.co/'+m.id,m.id)}<br><small>${esc(m.pipeline_tag||'model')} · ♥ ${big(m.likes)} · ${big(m.downloads||0)} downloads</small></div>`}catch(e){id('spot').textContent='Could not reach Hugging Face.'}};
+$('[data-tf]').forEach(b=>b.onclick=()=>{const f=b.dataset.tf;$('.tc').forEach(c=>c.hidden=!!f&&!c.dataset.f.split('|').includes(f));if(!b.closest('#tfbar'))id('tfbar').scrollIntoView({behavior:'smooth'})});
+function radar(){if(!radarOn){radarOn=true;panels(RADAR,'radar','rd')}}
+const LQ=[],LQS={},LOGO={Binance:'#f3ba2f',Bybit:'#f7a600',OKX:'#ffffff'};let lqv='ex',lqOn=false;
+function liq(ex,coin,long,usd){if(usd>0&&isFinite(usd)){LQ.push({ex,coin,long,usd,t:Date.now()});if(LQ.length>5000)LQ.shift()}}
+function sock(name,url,sub,on){
+ try{const w=new WebSocket(url);let ping;w.onopen=()=>{LQS[name]=1;if(sub)w.send(JSON.stringify(sub));if(name!=='Binance')ping=setInterval(()=>w.send(name==='OKX'?'ping':'{"op":"ping"}'),20000)};
+ w.onmessage=e=>{try{on(JSON.parse(e.data))}catch(x){}};w.onclose=()=>{LQS[name]=0;clearInterval(ping);setTimeout(()=>sock(name,url,sub,on),5000)}}catch(e){LQS[name]=0}
 }
+async function startLiq(){
+ sock('Binance','wss://fstream.binance.com/ws/!forceOrder@arr',null,d=>{const o=d.o;if(o)liq('Binance',o.s.replace(/USD[TC]$/,''),o.S==='SELL',o.q*o.ap)});
+ const coins='BTC ETH SOL XRP DOGE BNB ADA AVAX LINK SUI HYPE ZEC PEPE NEAR LTC'.split(' ');
+ sock('Bybit','wss://stream.bybit.com/v5/public/linear',{op:'subscribe',args:coins.map(c=>`allLiquidation.${c==='PEPE'?'1000PEPE':c}USDT`)},d=>(d.data||[]).forEach(x=>liq('Bybit',x.s.replace('USDT',''),x.S==='Buy',x.v*x.p)));
+ try{const i=await J('https://www.okx.com/api/v5/public/instruments?instType=SWAP'),cv=Object.fromEntries(i.data.map(x=>[x.instId,+x.ctVal*(+x.ctMult||1)]));
+  sock('OKX','wss://ws.okx.com:8443/ws/v5/public',{op:'subscribe',args:[{channel:'liquidation-orders',instType:'SWAP'}]},d=>(d.data||[]).forEach(r=>{if(!r.instId.endsWith('-USDT-SWAP'))return;r.details.forEach(x=>liq('OKX',r.instId.split('-')[0],x.posSide==='long'||(x.posSide==='net'&&x.side==='sell'),x.sz*cv[r.instId]*x.bkPx))}))}catch(e){LQS.OKX=0}
+ setInterval(drawLiq,3000);drawLiq();
+}
+function drawLiq(){
+ $('[data-lq]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lq===lqv));
+ const g={};LQ.forEach(x=>{const k=x[lqv];g[k]=g[k]||{n:k,w:0,s:0};g[k].w+=x.usd;if(!x.long)g[k].s+=x.usd});
+ const l=Object.values(g).sort((a,b)=>b.w-a.w).slice(0,lqv==='ex'?5:25),tot=LQ.reduce((t,x)=>t+x.usd,0),sh=LQ.reduce((t,x)=>t+(x.long?0:x.usd),0),up=Object.keys(LQS).filter(k=>LQS[k]);
+ id('lqs').textContent=`Since this page opened · connected: ${up.join(', ')||'none'} · Hyperliquid and Coinbase publish no public liquidation feed`;
+ id('lqm').innerHTML=l.length?split(l,0,0,W,H).map(([i,x,y,w,h])=>{const p=i.s/i.w;return`<div class="tl lq" style="${box(x,y,w,h)};background:${p>=.5?'#f23645':'#22ab94'};font-size:clamp(9px,${Math.min(w,h*1.6)/W*9}vw,40px)"><b>${esc(i.n)}</b><strong>$${big(i.w)}</strong><small>${p>=.5?'Short':'Long'} ${(Math.max(p,1-p)*100).toFixed(1)}%</small></div>`}).join(''):'<p style="padding:1rem">Waiting for the first liquidation…</p>';
+ const k=(a,b)=>`<div><small>${a}</small><b>${b}</b></div>`;
+ id('lqk').innerHTML=k('Total',usd(tot))+k('Longs liquidated',`<span class="down">${usd(tot-sh)}</span>`)+k('Shorts liquidated',`<span class="up">${usd(sh)}</span>`)+k('Orders',LQ.length);
+ id('lqt').innerHTML=table(['Time','Exchange','Coin','Side','Size'],LQ.slice(-8).reverse().map(x=>[new Date(x.t).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta'}),x.ex,esc(x.coin),x.long?'<span class="down">Long</span>':'<span class="up">Short</span>',usd(x.usd)]));
+}
+function vmap(el,l){
+ l=l.filter(x=>x.w>0).sort((a,b)=>b.w-a.w).slice(0,14);if(!l.length){id(el).textContent='Volume data is unavailable.';return}
+ id(el).innerHTML=split(l,0,0,W,H).map(([i,x,y,w,h],k)=>`<div class="tl lq fade" title="${esc(i.n)} $${big(i.w)}" style="${box(x,y,w,h)};animation-delay:${k*50}ms;background:hsl(${205+k*11} 62% ${42-k}%);font-size:clamp(9px,${Math.min(w,h*1.6)/W*5}vw,26px)"><b>${esc(i.n)}</b><small>$${big(i.w)}</small></div>`).join('');
+}
+async function volumes(){
+ const btc=await J('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd').then(d=>d.bitcoin.usd).catch(()=>0);
+ const cg=(u,el)=>J(u).then(d=>vmap(el,d.map(x=>({n:x.name,w:+x.trade_volume_24h_btc*btc})))).catch(()=>vmap(el,[]));
+ cg('https://api.coingecko.com/api/v3/exchanges?per_page=20','vs');cg('https://api.coingecko.com/api/v3/derivatives/exchanges?order=trade_volume_24h_btc_desc&per_page=20','vd');
+ const [d,h]=await Promise.allSettled([J('https://api.llama.fi/overview/dexs?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true'),hl({type:'metaAndAssetCtxs'})]);
+ const l=(d.value?.protocols||[]).map(p=>({n:p.name,w:p.total24h}));if(h.value)l.push({n:'Hyperliquid perps',w:h.value[1].reduce((t,c)=>t+ +c.dayNtlVlm,0)});vmap('vx',l);
+}
+$('[data-lq]').forEach(b=>b.onclick=()=>{lqv=b.dataset.lq;drawLiq()});
 function show(){
- const v=['market','macro','outlook','radar'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
+ const v=['market','macro','outlook','radar','trump','risk','pe'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
  $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(v==='radar')radar();
+ if(v==='market'&&!lqOn){lqOn=true;startLiq();volumes()}
+ if(v==='outlook'&&!mktOn){mktOn=true;panels(MKT,'mkt','mk')}
  if(done[v])return;done[v]=1;
  if(v==='market'){tape();setInterval(()=>{if(mk==='tape'&&location.hash==='#market')tape()},120000);cex();dex();setInterval(()=>{if(!id('cex').closest('[data-page]').hidden){cex();dex()}},60000)}
  
