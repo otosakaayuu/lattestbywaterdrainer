@@ -102,7 +102,8 @@ def analyze(i):
 def story(i):
     tone, th = analyze(i)
     note = f'<div class="an" title="{E(th[3])}"><b>{th[0]}</b> · Watch: {th[2]}<br>{th[3]}</div>' if th else ""
-    return (f'<article data-tone="{tone}"><div><h3>{a(i)}</h3><p>{E(i[4])}</p>{src(i)} <span class="tone {tone}">{dict(positif="Positive",netral="Neutral",negatif="Negative")[tone]}</span></div>{note}</article>')
+    pic = f'<img class="nimg" src="{E(i[5])}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' if i[5] else ""
+    return (f'<article data-tone="{tone}">{pic}<div><h3>{a(i)}</h3><p>{E(i[4])}</p>{src(i)} <span class="tone {tone}">{dict(positif="Positive",netral="Neutral",negatif="Negative")[tone]}</span></div>{note}</article>')
 
 def pulse(data):
     rows = []
@@ -651,19 +652,35 @@ def gnews(q):
         out.append((i[0], source or "Google News", title or i[2], i[3], "", ""))
     return out
 
+THEMESETS = {
+ "World risk": [("Conflict", "⚔️", r"war|missile|strike|troops|military|attack"), ("Sanctions and trade", "🚢", r"sanction|tariff|export|trade|rare earth"), ("Diplomacy", "🕊️", r"ceasefire|talks|truce|peace|summit|deal"), ("Energy", "🛢️", r"oil|gas|energy|opec|pipeline")],
+ "Private equity": [("Deals and buyouts", "🤝", r"buy|acqui|deal|buyout|stake|merger"), ("Fundraising", "💰", r"raise|fund|close|capital|commit"), ("Private credit", "🏦", r"credit|loan|debt|lend|redemption|withdraw"), ("Exits", "🚪", r"exit|ipo|sale|sell|list")]}
+
 def desk(title, items):
     if not items:
         return "<p>This desk has no stories in this update.</p>"
-    groups = cluster(items)[:14]
-    def story(g):
-        names = list(dict.fromkeys(i[1] for i in g))
+    sets = THEMESETS[title]
+    theme = lambda g: next((x for x in sets if re.search(x[2], g[0][2], re.I)), ("Other", "🌐" if title == "World risk" else "📊", ""))
+    groups = cluster(items)[:13]
+    names = lambda g: list(dict.fromkeys(i[1] for i in g))
+    def story(n, g):
+        t, icon, _ = theme(g)
+        img = next((i[5] for i in g if i[5]), "")
+        pic = f'<img src="{E(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' if img else ""
         text = next((i[4] for i in g if i[4]), "")
-        return f'<article class="fade"><h3>{a(g[0])}</h3><p>{E(text)}</p><small>{E(", ".join(names[:4]))} · {len(names)} outlet{"s" if len(names)>1 else ""} covering it</small></article>'
-    recent = sorted(items, reverse=True)[:14]
-    lead = next((i[4] for g in groups for i in g if i[4]), groups[0][0][2])
-    side = "".join(f"<li>{a(i)}<br><small>{E(i[1])}</small></li>" for i in recent)
-    return (f'<div class="desk"><div><p class="lede">{E(lead)}</p>{"".join(map(story, groups))}</div>'
-            f'<aside class="box"><h3>Latest sources · {len({i[1] for i in items})}</h3><ul class="srcl">{side}</ul></aside></div>')
+        return (f'<article class="scard{" big" if n == 0 else ""} fade" style="--h:{(n*47+200)%360};animation-delay:{n*60}ms"><div class="scv"><span>{icon}</span>{pic}<em>{t}</em></div>'
+                f'<div class="sbody"><h3>{a(g[0])}</h3><p>{E(text)}</p><div class="outlets">{"<i></i>"*min(len(names(g)),12)}</div><small>{E(", ".join(names(g)[:4]))} · {len(names(g))} outlet{"s" if len(names(g))>1 else ""}</small></div></article>')
+    counts = [(t, ic, sum(bool(re.search(p, i[2], re.I)) for i in items)) for t, ic, p in sets]
+    top = max(c for *_, c in counts) or 1
+    cards = "".join(f'<div class="box th"><span>{ic}</span><small>{t}</small><b>{c}</b><i><em style="width:{c/top*100:.0f}%"></em></i></div>' for t, ic, c in counts)
+    srcs = {}
+    for i in items:
+        srcs[i[1]] = srcs.get(i[1], 0) + 1
+    best = sorted(srcs.items(), key=lambda x: -x[1])[:8]
+    bars = "".join(f'<div class="srow"><span>{E(k)}</span><i><em style="width:{v/best[0][1]*100:.0f}%"></em></i><b>{v}</b></div>' for k, v in best)
+    side = "".join(f"<li>{a(i)}<br><small>{E(i[1])}</small></li>" for i in sorted(items, reverse=True)[:12])
+    return (f'<div class="themes">{cards}</div><div class="desk"><div class="sgrid">{"".join(story(n, g) for n, g in enumerate(groups))}</div>'
+            f'<aside><div class="box"><h3>Who is covering it</h3>{bars}</div><div class="box"><h3>Latest</h3><ul class="srcl tl2">{side}</ul></div></aside></div>')
 
 def desks(data):
     wr = [i for c in ("World", "Politics", "Economy and markets") for i in data.get(c, []) if re.search(RISK, i[2], re.I)]
@@ -870,6 +887,20 @@ html{font-size:13.5px} body{font-size:13px}
 #rank{columns:2 26rem;column-gap:2rem} .rk{display:grid;grid-template-columns:1.8rem 6rem 1fr 3.5rem;gap:.6rem;align-items:center;width:100%;border:0;border-radius:6px;padding:.15rem .3rem;break-inside:avoid;text-align:left} .rk u{text-decoration:none;color:var(--dim)} .rk i{position:relative;height:.6rem;background:linear-gradient(90deg,transparent 49.7%,var(--dim) 49.7% 50.3%,transparent 50.3%)} .rk em{position:absolute;top:0;bottom:0;animation:grow .7s ease backwards} .rk .pos{left:50%;background:#2fbf71} .rk .neg{right:50%;background:#f0616d} .rk b{text-align:right} .rk[aria-pressed=true]{background:var(--l);color:var(--fg)}
 .lq{transition:all .6s ease;gap:.2rem} .lq strong{font-size:.85em;display:block} .lq small{font-size:.5em} .vt{height:18rem!important;min-height:0!important}
 .desk{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:2rem;align-items:start} @media(max-width:60rem){.desk{grid-template-columns:minmax(0,1fr)}} .lede{font:600 1.45rem/1.45 'Source Serif 4',serif;color:var(--fg);border-bottom:1px solid var(--l);padding-bottom:1rem} .desk article h3{font-size:1.15rem} .desk article p{color:var(--fg)} .srcl{list-style:none;padding:0} .srcl li{border-bottom:1px solid var(--l);padding:.5rem 0} .srcl a{color:var(--a)}
+/* v4 */
+#tm{height:46rem!important} .gh{z-index:3;font-size:13px!important;line-height:1.9!important;background:#0f3b30!important;border:1px solid var(--bg);text-transform:uppercase;letter-spacing:.05em} .gh b{margin-left:.5rem;color:#9ff5d8} .tl{text-shadow:0 1px 2px #0008}
+.radar{display:block!important;columns:3 24rem;column-gap:1rem} .radar .box{break-inside:avoid;display:inline-block;width:100%;margin:0 0 1rem!important}
+#cal{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.8rem} #cal .box{margin:0}
+[data-page="outlook"] .tiles{grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}
+.momo{display:grid;grid-template-columns:repeat(auto-fill,minmax(5.5rem,1fr));gap:3px} .momo i{font-style:normal;font-size:10px;color:#fff;border-radius:4px;padding:.3rem;text-align:center;overflow:hidden;white-space:nowrap} .momo b{display:block;font-size:12px}
+.ban{display:flex;justify-content:space-between;align-items:center;gap:1rem;height:8.5rem;margin:1rem 0;padding-left:1.5rem;border:1px solid var(--l);border-radius:14px;overflow:hidden;background:linear-gradient(110deg,#14264a,#0d1420 60%);color:#fff} .ban h2{margin:0!important;font-size:1.8rem!important} .ban p{margin:0;color:#a9b8d6} .ban svg{height:100%;width:60%;flex:none;stroke-width:1.5} @media(max-width:40rem){.ban svg{width:35%}}
+.bob{animation:bob 3s ease-in-out infinite alternate} @keyframes bob{to{transform:translateY(-10px)}} .wave{stroke-width:2.5;animation:drift linear infinite} @keyframes drift{to{transform:translateX(400px)}} .grow2{transform-box:fill-box;transform-origin:bottom;animation:gy 2.4s ease-in-out infinite alternate} @keyframes gy{from{transform:scaleY(.35)}}
+.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.8rem;margin-bottom:1rem} .th{margin:0} .th>span{font-size:1.8rem;float:right} .th b{display:block;font-size:2rem} .th i,.srow i{display:block;height:6px;background:var(--l);border-radius:9px;overflow:hidden} .th em,.srow em{display:block;height:100%;background:linear-gradient(90deg,#4f8fff,#2ee6bd);animation:grow 1s ease}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(18rem,100%),1fr));gap:1rem} .scard{background:var(--card);border:1px solid var(--l);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;transition:transform .2s} .scard:hover{transform:translateY(-4px)} .scard.big{grid-column:1/-1}
+.scv{position:relative;height:6.5rem;display:grid;place-items:center;background:linear-gradient(135deg,hsl(var(--h) 60% 28%),hsl(calc(var(--h) + 60) 65% 45%));overflow:hidden} .scard.big .scv{height:11rem} .scv span{font-size:2.8rem;animation:bob 2.5s ease-in-out infinite alternate} .scv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover} .scv em{position:absolute;left:.6rem;bottom:.6rem;font-style:normal;font-size:11px;font-weight:700;background:#000b;color:#fff;border-radius:99px;padding:.1rem .6rem}
+.sbody{padding:.9rem;display:flex;flex-direction:column;gap:.4rem;flex:1} .sbody p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;flex:1} .outlets i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--a);margin-right:3px}
+.srow{display:grid;grid-template-columns:8rem 1fr 2rem;gap:.5rem;align-items:center;font-size:12px;margin:.3rem 0} .desk{grid-template-columns:minmax(0,2.6fr) minmax(0,1fr)!important;gap:1rem!important} @media(max-width:60rem){.desk{grid-template-columns:minmax(0,1fr)!important}} .tl2{border-left:2px solid var(--a);padding-left:.8rem}
+.nimg{width:100%;aspect-ratio:16/8;object-fit:cover;border-radius:6px}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="radar">Radar</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button></div></nav>
@@ -886,7 +917,6 @@ html{font-size:13.5px} body{font-size:13px}
 <div data-mk="pred"><div class="tiles" id="pstat"></div><h3>Biggest moves</h3><div class="moves" id="moves"></div><div class="row" id="ps"></div><div class="pboard" id="pm"></div><small>Kalshi (K) and Polymarket (P) combined. Each card lists the most traded markets in that category. Snapshot from the last site update.</small><div class="box scroll"><h3>Most traded</h3><table id="ptop"></table></div></div>
 <div data-mk="scr"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
 <input id="sq" type="search" placeholder="Search the screener" aria-label="Search the screener"><div class="row" id="cls"></div><div class="box scroll"><table class="scr" id="scr"></table></div>
-<h2>Liquidations (live)</h2><div class="box"><div class="ct"><div><h3>Liquidation heatmap</h3><small id="lqs">Connecting…</small></div><div class="row"><button data-lq="ex">Exchange</button><button data-lq="coin">Coin</button></div></div><div class="tm" id="lqm"></div><div class="kpis" id="lqk"></div><div class="scroll" id="lqt"></div></div>
 <h2>24h volume by venue</h2><div class="grid"><div class="box"><h3>CEX spot</h3><div class="tm vt" id="vs"></div></div><div class="box"><h3>CEX derivatives</h3><div class="tm vt" id="vd"></div></div><div class="box wide"><h3>DEX</h3><div class="tm vt" id="vx"></div></div></div>
 <h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div></div></div></div>
 <div data-page="macro"><div class="row seg" id="mt"><button data-j="bias">Asset bias</button><button data-j="brief">US macro brief</button><button data-j="curve">Yield curve</button><button data-j="btc">BTC vs M2</button><button data-j="ind">Indicators</button></div><div data-mc="bias"><h2>Where assets lean after the latest FRED data</h2>
@@ -897,7 +927,7 @@ html{font-size:13.5px} body{font-size:13px}
 <div data-page="risk"><h2>World risk</h2>@@RISKDESK@@</div>
 <div data-page="pe"><h2>Private equity and private credit</h2>@@PEDESK@@</div>
 <div data-page="radar"><div class="hud"><div class="sweep"><i></i><b></b><b></b><b></b></div><div><h2>AI radar</h2><p>Models, papers, apps and code that are moving right now.</p><button id="spin">Surprise me</button><div id="spot"></div></div></div><div class="box"><h3>AI headlines</h3><ul class="feed">@@AINEWS@@</ul></div><div class="radar" id="radar"></div></div>
-<div data-page="outlook">@@FULL@@<div class="grid"><div class="box" id="fng">Loading Fear and Greed…</div><div class="box" id="etf"></div></div><h2>On-chain and market structure</h2><div class="tiles" id="chain"></div><div class="grid"><div class="box" id="stable"></div><div class="box" id="tvl"></div></div><h2>Upcoming catalysts</h2></div><div data-page="outlook" class="more"><h2>Market pulse</h2><div class="radar" id="mkt"></div><h2>Upcoming catalysts</h2><div id="cal" class="grid"></div></div>
+<div data-page="outlook">@@FULL@@<div class="grid"><div class="box" id="fng">Loading Fear and Greed…</div><div class="box" id="etf"></div></div><h2>On-chain and market structure</h2><div class="tiles" id="chain"></div><div class="grid"><div class="box" id="stable"></div><div class="box" id="tvl"></div></div><h2>Upcoming catalysts</h2></div><div data-page="outlook" class="more"><h2>Market pulse</h2><div class="grid"><div class="box"><h3>US sector performance, 1 month</h3><div id="secbars"></div></div><div class="box"><h3>Momentum map</h3><div class="row"><small>Tile colour is the 1 month move.</small></div><div id="momo"></div></div></div><div class="radar" id="mkt"></div><h2>Upcoming catalysts</h2><div id="cal" class="grid"></div></div>
 </main>
 <script>
 const $=s=>[...document.querySelectorAll(s)],id=x=>document.getElementById(x),done={};
@@ -1187,8 +1217,9 @@ function split(items,x,y,w,h,out=[]){
 }
 const W=1600,H=850,box=(x,y,w,h)=>`left:${x/W*100}%;top:${y/H*100}%;width:${w/W*100}%;height:${h/H*100}%`;
 function treemap(el,groups,color,label){
+ const hh=Math.min(60,H*26/(id(el).clientHeight||600));
  groups.forEach(g=>{g.items.sort((a,b)=>b.w-a.w);g.w=g.items.reduce((t,i)=>t+i.w,0)});groups.sort((a,b)=>b.w-a.w);
- id(el).innerHTML=split(groups,0,0,W,H).map(([g,x,y,w,h])=>`<div class="gh" style="${box(x,y,w,22)}">${esc(g.name)} <b>${g.note||''}</b></div>`+split(g.items,x,y+22,w,Math.max(h-22,1)).map(([i,a,b,c,d])=>`<div class="tl" title="${esc(i.tip)}" style="${box(a,b,c,d)};background:${color(i)};font-size:clamp(8px,${Math.min(c,d*2)/W*14}vw,30px)">${c>38&&d>22?label(i):''}</div>`).join('')).join('');
+ id(el).innerHTML=split(groups,0,0,W,H).map(([g,x,y,w,h])=>`<div class="gh" style="${box(x,y,w,hh)}">${esc(g.name)} <b>${g.note||''}</b></div>`+split(g.items,x,y+hh,w,Math.max(h-hh,1)).map(([i,a,b,c,d])=>`<div class="tl" title="${esc(i.tip)}" style="${box(a,b,c,d)};background:${color(i)};font-size:clamp(8px,${Math.min(c,d*2)/W*14}vw,30px)">${c>38&&d>22?label(i):''}</div>`).join('')).join('');
 }
 const heatc=v=>`hsl(${v<0?8:155} ${25+Math.min(Math.abs(v),6)*7}% ${36-Math.min(Math.abs(v),6)*1.5}%)`;
 const THEME=[['Crypto majors','BTC ETH SOL XRP BNB HYPE'],['AI and cloud','PLTR CRWV NBIS ORCL MINIMAX ZHIPU ANTHROPIC OPENAI IREN'],['Semiconductors','NVDA AMD INTC TSM AVGO SOXL MRVL'],['Memory','MU SNDK SKHX SMSN DRAM WDC KIOXIA'],['Big tech','AAPL MSFT GOOGL AMZN META TSLA NFLX'],['Indices','SP500 XYZ100 JP225 KR200 EWY'],['Metals','GOLD SILVER COPPER PLATINUM PALLADIUM'],['Energy','CL BRENTOIL NATGAS'],['FX','EUR JPY DXY']];
@@ -1319,7 +1350,7 @@ const MKT=[
  ['Top DEXs by volume','DefiLlama',()=>llama('dexs')],
  ['Protocols earning the most fees','DefiLlama',()=>llama('fees')],
  ['Largest chains by value locked','DefiLlama',()=>J('https://api.llama.fi/v2/chains').then(d=>table(['Chain','TVL'],d.sort((a,b)=>b.tvl-a.tvl).slice(0,10).map(c=>[esc(c.name),usd(c.tvl)])))],
- ['Currencies per US dollar','Frankfurter · ECB rates',()=>J(`https://api.frankfurter.app/${day(10)}..?from=USD&to=IDR,EUR,JPY,GBP,CNY,SGD,AUD,CHF`).then(d=>{const k=Object.keys(d.rates).sort(),a=d.rates[k[0]],b=d.rates[k.at(-1)];return table(['Currency','Rate','vs USD, week'],Object.keys(b).map(c=>[c,n(b[c],4),pc((a[c]/b[c]-1)*100)]))})]
+ ['Currencies per US dollar','Frankfurter · ECB rates',()=>J(`https://api.frankfurter.dev/v1/${day(10)}..?base=USD&symbols=IDR,EUR,JPY,GBP,CNY,SGD,AUD,CHF`).then(d=>{const k=Object.keys(d.rates).sort(),a=d.rates[k[0]],b=d.rates[k.at(-1)];return table(['Currency','Rate','vs USD, week'],Object.keys(b).map(c=>[c,n(b[c],4),pc((a[c]/b[c]-1)*100)]))})]
 ];
 const RADAR=[
  ['AI on Hacker News','Hacker News · Algolia',()=>J('https://hn.algolia.com/api/v1/search?tags=front_page&query=AI&hitsPerPage=10').then(d=>'<ol>'+d.hits.map(h=>`<li>${ext(h.url||'https://news.ycombinator.com/item?id='+h.objectID,h.title)}<br><small>${h.points} points · ${h.num_comments} comments</small></li>`).join('')+'</ol>')],
@@ -1335,30 +1366,7 @@ let mktOn=false,radarOn=false;
 id('spin').onclick=async()=>{id('spot').textContent='Scanning…';try{const d=await J('https://huggingface.co/api/models?sort=trendingScore&limit=50'),m=d[Math.floor(Math.random()*d.length)];id('spot').innerHTML=`<div class="box fade">${ext('https://huggingface.co/'+m.id,m.id)}<br><small>${esc(m.pipeline_tag||'model')} · ♥ ${big(m.likes)} · ${big(m.downloads||0)} downloads</small></div>`}catch(e){id('spot').textContent='Could not reach Hugging Face.'}};
 $('[data-tf]').forEach(b=>b.onclick=()=>{const f=b.dataset.tf;$('.tc').forEach(c=>c.hidden=!!f&&!c.dataset.f.split('|').includes(f));if(!b.closest('#tfbar'))id('tfbar').scrollIntoView({behavior:'smooth'})});
 function radar(){if(!radarOn){radarOn=true;panels(RADAR,'radar','rd')}}
-const LQ=[],LQS={},LOGO={Binance:'#f3ba2f',Bybit:'#f7a600',OKX:'#ffffff'};let lqv='ex',lqOn=false;
-function liq(ex,coin,long,usd){if(usd>0&&isFinite(usd)){LQ.push({ex,coin,long,usd,t:Date.now()});if(LQ.length>5000)LQ.shift()}}
-function sock(name,url,sub,on){
- try{const w=new WebSocket(url);let ping;w.onopen=()=>{LQS[name]=1;if(sub)w.send(JSON.stringify(sub));if(name!=='Binance')ping=setInterval(()=>w.send(name==='OKX'?'ping':'{"op":"ping"}'),20000)};
- w.onmessage=e=>{try{on(JSON.parse(e.data))}catch(x){}};w.onclose=()=>{LQS[name]=0;clearInterval(ping);setTimeout(()=>sock(name,url,sub,on),5000)}}catch(e){LQS[name]=0}
-}
-async function startLiq(){
- sock('Binance','wss://fstream.binance.com/ws/!forceOrder@arr',null,d=>{const o=d.o;if(o)liq('Binance',o.s.replace(/USD[TC]$/,''),o.S==='SELL',o.q*o.ap)});
- const coins='BTC ETH SOL XRP DOGE BNB ADA AVAX LINK SUI HYPE ZEC PEPE NEAR LTC'.split(' ');
- sock('Bybit','wss://stream.bybit.com/v5/public/linear',{op:'subscribe',args:coins.map(c=>`allLiquidation.${c==='PEPE'?'1000PEPE':c}USDT`)},d=>(d.data||[]).forEach(x=>liq('Bybit',x.s.replace('USDT',''),x.S==='Buy',x.v*x.p)));
- try{const i=await J('https://www.okx.com/api/v5/public/instruments?instType=SWAP'),cv=Object.fromEntries(i.data.map(x=>[x.instId,+x.ctVal*(+x.ctMult||1)]));
-  sock('OKX','wss://ws.okx.com:8443/ws/v5/public',{op:'subscribe',args:[{channel:'liquidation-orders',instType:'SWAP'}]},d=>(d.data||[]).forEach(r=>{if(!r.instId.endsWith('-USDT-SWAP'))return;r.details.forEach(x=>liq('OKX',r.instId.split('-')[0],x.posSide==='long'||(x.posSide==='net'&&x.side==='sell'),x.sz*cv[r.instId]*x.bkPx))}))}catch(e){LQS.OKX=0}
- setInterval(drawLiq,3000);drawLiq();
-}
-function drawLiq(){
- $('[data-lq]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lq===lqv));
- const g={};LQ.forEach(x=>{const k=x[lqv];g[k]=g[k]||{n:k,w:0,s:0};g[k].w+=x.usd;if(!x.long)g[k].s+=x.usd});
- const l=Object.values(g).sort((a,b)=>b.w-a.w).slice(0,lqv==='ex'?5:25),tot=LQ.reduce((t,x)=>t+x.usd,0),sh=LQ.reduce((t,x)=>t+(x.long?0:x.usd),0),up=Object.keys(LQS).filter(k=>LQS[k]);
- id('lqs').textContent=`Since this page opened · connected: ${up.join(', ')||'none'} · Hyperliquid and Coinbase publish no public liquidation feed`;
- id('lqm').innerHTML=l.length?split(l,0,0,W,H).map(([i,x,y,w,h])=>{const p=i.s/i.w;return`<div class="tl lq" style="${box(x,y,w,h)};background:${p>=.5?'#f23645':'#22ab94'};font-size:clamp(9px,${Math.min(w,h*1.6)/W*9}vw,40px)"><b>${esc(i.n)}</b><strong>$${big(i.w)}</strong><small>${p>=.5?'Short':'Long'} ${(Math.max(p,1-p)*100).toFixed(1)}%</small></div>`}).join(''):'<p style="padding:1rem">Waiting for the first liquidation…</p>';
- const k=(a,b)=>`<div><small>${a}</small><b>${b}</b></div>`;
- id('lqk').innerHTML=k('Total',usd(tot))+k('Longs liquidated',`<span class="down">${usd(tot-sh)}</span>`)+k('Shorts liquidated',`<span class="up">${usd(sh)}</span>`)+k('Orders',LQ.length);
- id('lqt').innerHTML=table(['Time','Exchange','Coin','Side','Size'],LQ.slice(-8).reverse().map(x=>[new Date(x.t).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta'}),x.ex,esc(x.coin),x.long?'<span class="down">Long</span>':'<span class="up">Short</span>',usd(x.usd)]));
-}
+let lqOn=false;
 function vmap(el,l){
  l=l.filter(x=>x.w>0).sort((a,b)=>b.w-a.w).slice(0,14);if(!l.length){id(el).textContent='Volume data is unavailable.';return}
  id(el).innerHTML=split(l,0,0,W,H).map(([i,x,y,w,h],k)=>`<div class="tl lq fade" title="${esc(i.n)} $${big(i.w)}" style="${box(x,y,w,h)};animation-delay:${k*50}ms;background:hsl(${205+k*11} 62% ${42-k}%);font-size:clamp(9px,${Math.min(w,h*1.6)/W*5}vw,26px)"><b>${esc(i.n)}</b><small>$${big(i.w)}</small></div>`).join('');
@@ -1370,13 +1378,30 @@ async function volumes(){
  const [d,h]=await Promise.allSettled([J('https://api.llama.fi/overview/dexs?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true'),hl({type:'metaAndAssetCtxs'})]);
  const l=(d.value?.protocols||[]).map(p=>({n:p.name,w:p.total24h}));if(h.value)l.push({n:'Hyperliquid perps',w:h.value[1].reduce((t,c)=>t+ +c.dayNtlVlm,0)});vmap('vx',l);
 }
-$('[data-lq]').forEach(b=>b.onclick=()=>{lqv=b.dataset.lq;drawLiq()});
+
+const rnd=k=>{const x=Math.sin(k*99.7)*1e4;return x-Math.floor(x)};
+const ART={
+ candles:()=>[...Array(26)].map((_,i)=>{const h=20+rnd(i)*50,y=20+rnd(i+7)*40,c=rnd(i+3)>.45?'#2fbf71':'#f0616d';return`<g style="animation-delay:${i*80}ms" class="bob"><line x1="${i*15+8}" x2="${i*15+8}" y1="${y-10}" y2="${y+h+10}" stroke="${c}"/><rect x="${i*15+3}" y="${y}" width="10" height="${h}" rx="2" fill="${c}"/></g>`}).join(''),
+ waves:()=>[0,1,2].map(k=>`<path class="wave" style="animation-duration:${6+k*3}s" stroke="${['#4f8fff','#2ee6bd','#c58cff'][k]}" d="M-400 ${60+k*12}${' q50 -40 100 0 t100 0'.repeat(5)}"/>`).join(''),
+ orbit:()=>`<g transform="translate(200 65)"><circle r="34" fill="#4f8fff22" stroke="#4f8fff"/>${[0,60,120].map((r,i)=>`<g transform="rotate(${r})"><ellipse rx="34" ry="13" stroke="#4f8fff66"/><ellipse rx="${75+i*25}" ry="${22+i*9}" stroke="#ffffff22"/><circle r="4" fill="${['#ffb020','#f0616d','#2ee6bd'][i]}"><animateMotion dur="${5+i*2}s" repeatCount="indefinite" path="M${75+i*25} 0A${75+i*25} ${22+i*9} 0 1 1 ${-75-i*25} 0A${75+i*25} ${22+i*9} 0 1 1 ${75+i*25} 0"/></circle></g>`).join('')}</g>`,
+ towers:()=>[...Array(20)].map((_,i)=>`<rect class="grow2" style="animation-delay:${i*90}ms" x="${i*20+4}" y="${120-20-rnd(i)*85}" width="13" height="${20+rnd(i)*85}" rx="3" fill="hsl(${200+i*7} 70% 55%)"/>`).join('')};
+for(const [p,art,t,sub] of [['market','candles','Markets','Live tape, screener and predictions'],['macro','waves','Macro','Where the data pushes each asset'],['outlook','orbit','Outlook','The whole board in one view'],['trump','towers','Trump tracker','Posts, orders and tension'],['risk','orbit','World risk','Conflict, sanctions, diplomacy and energy'],['pe','towers','Private equity','Deals, funds, credit and exits']]){
+ const pg=document.querySelector(`[data-page="${p}"]`);if(!pg)continue;const h=pg.querySelector('h2');if(h&&h.textContent.toLowerCase().startsWith(t.split(' ')[0].toLowerCase()))h.remove();
+ pg.insertAdjacentHTML('afterbegin',`<div class="ban"><div><h2>${t}</h2><p>${sub}</p></div><svg viewBox="0 0 400 130" preserveAspectRatio="xMaxYMid slice" fill="none">${ART[art]()}</svg></div>`)}
+function visuals(){
+ const m=Object.entries(SERIES).map(([k,a])=>[k,chg(a,21)]),sec=(G['US sectors']||[]).map(k=>[k,chg(SERIES[k]||[1,1],21)]).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...sec.map(x=>Math.abs(x[1])));
+ id('secbars').innerHTML=sec.map(([k,v],i)=>`<div class="bias"><span>${k}</span><div><i class="${v<0?'neg':'pos'}" style="width:${Math.abs(v)/mx*50}%;animation-delay:${i*60}ms"></i></div><b class="${v<0?'down':'up'}">${v.toFixed(1)}%</b></div>`).join('')||'<small>No sector data.</small>';
+ id('momo').innerHTML='<div class="momo">'+m.sort((a,b)=>b[1]-a[1]).map(([k,v],i)=>`<i class="fade" title="${esc(tr(k))} ${v.toFixed(1)}%" style="animation-delay:${i*8}ms;background:hsl(${v<0?355:150} 55% ${24+Math.min(Math.abs(v),15)*1.6}%)">${esc(tr(k))}<b>${v>0?'+':''}${v.toFixed(0)}%</b></i>`).join('')+'</div>';
+}
+visuals();
+new MutationObserver(()=>$('.radar table:not([data-b])').forEach(t=>{t.dataset.b=1;const num=x=>parseFloat(x.replace(/[$,]/g,''))*({K:1e3,M:1e6,B:1e9,T:1e12}[x.slice(-1)]||1),cells=[...t.querySelectorAll('tr')].slice(1).map(r=>r.children[1]).filter(Boolean),v=cells.map(c=>num(c.textContent)),mx=Math.max(...v.filter(isFinite));
+ cells.forEach((c,i)=>{if(isFinite(v[i])&&mx>0&&/[KMBT]$|^\d/.test(c.textContent)){c.style.background=`linear-gradient(90deg,transparent ${100-v[i]/mx*100}%,#4f8fff33 0)`}})})).observe(document.body,{childList:true,subtree:true});
 function show(){
  const v=['market','macro','outlook','radar','trump','risk','pe'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
  $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(v==='radar')radar();
- if(v==='market'&&!lqOn){lqOn=true;startLiq();volumes()}
+ if(v==='market'&&!lqOn){lqOn=true;volumes()}
  if(v==='outlook'&&!mktOn){mktOn=true;panels(MKT,'mkt','mk')}
  if(done[v])return;done[v]=1;
  if(v==='market'){tape();setInterval(()=>{if(mk==='tape'&&location.hash==='#market')tape()},120000);cex();dex();setInterval(()=>{if(!id('cex').closest('[data-page]').hidden){cex();dex()}},60000)}
