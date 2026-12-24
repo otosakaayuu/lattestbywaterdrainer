@@ -901,6 +901,12 @@ html{font-size:13.5px} body{font-size:13px}
 .sbody{padding:.9rem;display:flex;flex-direction:column;gap:.4rem;flex:1} .sbody p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;flex:1} .outlets i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--a);margin-right:3px}
 .srow{display:grid;grid-template-columns:8rem 1fr 2rem;gap:.5rem;align-items:center;font-size:12px;margin:.3rem 0} .desk{grid-template-columns:minmax(0,2.6fr) minmax(0,1fr)!important;gap:1rem!important} @media(max-width:60rem){.desk{grid-template-columns:minmax(0,1fr)!important}} .tl2{border-left:2px solid var(--a);padding-left:.8rem}
 .nimg{width:100%;aspect-ratio:16/8;object-fit:cover;border-radius:6px}
+/* v5 */
+#why{display:none!important} .acards{grid-template-columns:repeat(auto-fill,minmax(19rem,1fr))!important} .acards .ac{background:var(--card);border:1px solid var(--l);border-radius:12px;padding:.8rem} .achd{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;font-size:1.05rem}
+.whyl{margin-top:.45rem} .whyl label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;font-weight:700} .whyl span{display:inline-block;color:var(--fg);font-size:11px;border:1px solid var(--l);border-radius:6px;padding:0 .4rem;margin:0 .25rem .25rem 0} .whyl.up b{color:#2fbf71} .whyl.down b{color:#f0616d}
+[data-page="outlook"]:not(.more):not([hidden]){display:grid!important;columns:auto!important;grid-template-columns:repeat(auto-fit,minmax(min(36rem,100%),1fr));grid-auto-flow:row dense;gap:1rem;align-items:stretch}
+[data-page="outlook"]:not(.more)>h2,[data-page="outlook"]:not(.more)>.ban,[data-page="outlook"]:not(.more)>.tiles,[data-page="outlook"]:not(.more)>small,[data-page="outlook"]:not(.more) .box:has(#fredview){grid-column:1/-1}
+[data-page="outlook"]:not(.more) .box{width:auto!important;margin:0!important;display:block!important} [data-page="outlook"] .box[hidden]{display:none!important} [data-page="outlook"]>h2{margin:.5rem 0 0!important}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="radar">Radar</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button></div></nav>
@@ -1119,6 +1125,9 @@ function score(a){
 }
 const word=x=>x>=1?'Strong up':x>=.25?'Lean up':x<=-1?'Strong down':x<=-.25?'Lean down':'Unclear';
 let why='BTC';
+Object.values(C).forEach(r=>{if(r.ALT!==undefined)r.SOL=r.ALT});
+SECTIONS[0].assets=[{id:'BTC'},{id:'ETH'},{id:'SOL'},{id:'ALT',sub:'Altcoins'}];
+const ORDER={BTC:0,ETH:1,SOL:2,ALT:3,GOLD:0,SILVER:1,COPPER:2,OIL:3,EURUSD:0,USDJPY:1},rankOf=a=>ORDER[a]??99;
 function parts(a){return Object.keys(FD).filter(k=>(pick==='all'||k===pick)&&C[k]&&C[k][a]!==undefined&&FD[k].dir&&C[k][a]).map(k=>({k,w:C[k][a],d:FD[k].dir,c:C[k][a]*FD[k].dir})).sort((x,y)=>y.c-x.c)}
 function macro(){
  if(!Object.keys(FD).length){id('flow').innerHTML='<p>FRED data is unavailable. Check the Actions log.</p>';return}
@@ -1126,8 +1135,9 @@ function macro(){
  const all=SECTIONS.flatMap(s=>s.assets).map(a=>({a:a.id,x:score(a.id)})).filter(o=>o.x!==null).sort((p,q)=>q.x-p.x);
  const tile=(k,v)=>`<div><small>${k}</small><b>${v}</b></div>`,vals=Object.values(FD);
  id('msum').innerHTML=tile('Indicators rising / falling',`<span class="up">${vals.filter(f=>f.dir>0).length}</span> / <span class="down">${vals.filter(f=>f.dir<0).length}</span>`)+tile('Assets leaning up',all.filter(o=>o.x>=.25).length)+tile('Assets leaning down',all.filter(o=>o.x<=-.25).length)+(all.length?tile('Strongest',`${all[0].a} <span class="up">${all[0].x.toFixed(2)}</span>`)+tile('Weakest',`${all.at(-1).a} <span class="down">${all.at(-1).x.toFixed(2)}</span>`):'');
- id('flow').innerHTML=SECTIONS.map(sec=>`<h3>${sec.label}</h3><div class="acards">`+sec.assets.map(a=>({a:a.id,x:score(a.id)})).filter(o=>o.x!==null).sort((p,q)=>q.x-p.x).map(o=>{const p=parts(o.a),u=p.filter(z=>z.c>0).length,d=p.length-u;
-  return`<button data-w="${o.a}" aria-pressed="${o.a===why}" class="ac ${o.x>=.25?'u':o.x<=-.25?'d':''}"><span>${o.a}</span><strong>${o.x>0?'+':''}${o.x.toFixed(2)}</strong><small>${word(o.x)}</small><i><em style="flex:${u}"></em><u style="flex:${d}"></u></i><small>${u} push up · ${d} push down</small></button>`}).join('')+'</div>').join('');
+ const chips=l=>l.slice(0,5).map(z=>`<span title="${NAMES[z.k]||z.k}: weight ${z.w}">${NAMES[z.k]||z.k} <b>${z.c>0?'+':''}${z.c}</b></span>`).join('')+(l.length>5?`<span>+${l.length-5} more</span>`:'')||'<span>None</span>';
+ id('flow').innerHTML=SECTIONS.map(sec=>`<h3>${sec.label}</h3><div class="acards">`+sec.assets.map(a=>({a:a.id,x:score(a.id)})).filter(o=>o.x!==null).sort((p,q)=>rankOf(p.a)-rankOf(q.a)||q.x-p.x).map(o=>{const p=parts(o.a),u=p.filter(z=>z.c>0),d=p.filter(z=>z.c<0).reverse();
+  return `<div class="ac ${o.x>=.25?'u':o.x<=-.25?'d':''}"><div class="achd"><span>${o.a}</span><strong>${o.x>0?'+':''}${o.x.toFixed(2)}</strong></div><small>${word(o.x)} · ${u.length} push up, ${d.length} push down${o.a==='SOL'?' · uses altcoin weights':''}</small><i><em style="flex:${u.length}"></em><u style="flex:${d.length}"></u></i><div class="whyl up"><label>Why up</label>${chips(u)}</div><div class="whyl down"><label>Why down</label>${chips(d)}</div></div>`}).join('')+'</div>').join('');
  id('rank').innerHTML=all.map((o,i)=>`<button class="rk" data-w="${o.a}" aria-pressed="${o.a===why}"><u>${i+1}</u><span>${o.a}</span><i><em class="${o.x<0?'neg':'pos'}" style="width:${Math.min(Math.abs(o.x),2)*25}%;animation-delay:${i*30}ms"></em></i><b class="${o.x>0?'up':o.x<0?'down':''}">${o.x>0?'+':''}${o.x.toFixed(2)}</b></button>`).join('');
  const p=parts(why),total=p.reduce((t,z)=>t+z.c,0);
  id('why').innerHTML=`<h3>Why ${why} scores ${score(why)===null?'n/a (fewer than 3 indicators)':score(why).toFixed(2)}</h3><small>Each moving indicator has a fixed weight from -2 to +2. Contribution = weight × direction. Score = ${total} ÷ ${p.length||0} indicators.</small>`+p.map(z=>`<div class="bias"><span title="${NAMES[z.k]||z.k}">${z.k}</span><div><i class="${z.c<0?'neg':'pos'}" style="width:${Math.abs(z.c)*25}%"></i></div><b class="${z.c<0?'down':'up'}">${z.c>0?'+':''}${z.c}</b></div><small class="why">${NAMES[z.k]||z.k} is ${z.d>0?'rising':'falling'}, weight ${z.w>0?'+':''}${z.w}</small>`).join('');
