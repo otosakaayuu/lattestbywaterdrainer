@@ -1,4 +1,4 @@
-# Hola Bitches
+# Holla Bitches
 > thx me latter by otosakayuu
 
 A free, static dashboard for world news, markets and macro, rebuilt automatically by GitHub Actions.
