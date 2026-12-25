@@ -1297,7 +1297,7 @@ let mkts=[],tspan=1;
 async function tape(){
  try{
   const res=await Promise.allSettled([hl({type:'metaAndAssetCtxs'}),hl({type:'metaAndAssetCtxs',dex:'xyz'})]);
-  mkts=res.flatMap((r,d)=>!r.value?[]:r.value[0].universe.map((u,i)=>{const c=r.value[1][i],n2=u.name.replace('xyz:','');return{coin:u.name,n:n2,x:d,ch:(c.markPx/c.prevDayPx-1)*100,vol:+c.dayNtlVlm,oi:c.openInterest*c.markPx}})).filter(m=>m.vol>1e6&&isFinite(m.ch));
+  mkts=res.flatMap((r,d)=>!r.value?[]:r.value[0].universe.map((u,i)=>{const c=r.value[1][i],n2=u.name.replace('xyz:','');return{coin:u.name,n:n2,x:d,ch:(c.markPx/c.prevDayPx-1)*100,vol:+c.dayNtlVlm,oi:c.openInterest*c.markPx}})).filter(m=>(m.vol>1e6||(m.n==='JP225'&&m.vol>0))&&isFinite(m.ch));
   if(!mkts.length)throw 0;
   const gs={};mkts.forEach(m=>{const g=(THEME.find(t=>t[1].split(' ').includes(m.n))||[m.x?'Other stocks':'Crypto alts'])[0];(gs[g]=gs[g]||[]).push({...m,w:Math.sqrt(m.vol),tip:`${m.n} ${m.ch.toFixed(2)}% | volume $${big(m.vol)}`})});
   const groups=Object.entries(gs).map(([name,items])=>{const v=items.reduce((t,i)=>t+i.ch*i.vol,0)/items.reduce((t,i)=>t+i.vol,0);return{name,items,v,note:(v>0?'+':'')+v.toFixed(2)+'%'}});
