@@ -910,6 +910,17 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 .bf .tip{position:absolute;top:4px;background:var(--card);border:1px solid var(--l);border-radius:6px;padding:4px 7px;font-size:11px;pointer-events:none}
 .bf .box{padding:.4rem .7rem;margin:0} .bf table{font-size:12px} .bf td,.bf th{padding:.3rem .5rem} .bf details{margin-top:.6rem}
 @media(prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}}
+.hb-hero{position:relative;overflow:hidden;text-align:center;border-radius:14px;padding:2rem 1rem 2.2rem;margin:0 0 1rem;background:radial-gradient(ellipse at 50% 120%,#ff7a3d55,transparent 65%),var(--card);border:1px solid #ff7a3d66}
+.hb-hero>*{position:relative} .hb-hero strong{display:block;font-size:clamp(1.8rem,6vw,3.6rem);font-variant-numeric:tabular-nums;color:#ff9a5c;line-height:1.2;margin:.4rem 0}
+.hb-hero .hb-fire{position:absolute;inset:0} .hb-fire i{position:absolute;bottom:-12px;left:calc(var(--x)*1%);width:8px;height:8px;border-radius:50%;background:#ffb347;box-shadow:0 0 10px 3px #ff5a1f;opacity:0;animation:ember var(--d) linear infinite;animation-delay:var(--w)}
+.hb-fire i:nth-child(1){--x:6;--d:3.2s;--w:0s}.hb-fire i:nth-child(2){--x:14;--d:4.1s;--w:1.1s}.hb-fire i:nth-child(3){--x:23;--d:2.8s;--w:.5s}.hb-fire i:nth-child(4){--x:31;--d:3.7s;--w:2s}.hb-fire i:nth-child(5){--x:40;--d:3s;--w:1.6s}.hb-fire i:nth-child(6){--x:48;--d:4.4s;--w:.2s}.hb-fire i:nth-child(7){--x:57;--d:3.3s;--w:2.4s}.hb-fire i:nth-child(8){--x:65;--d:2.9s;--w:.9s}.hb-fire i:nth-child(9){--x:73;--d:4s;--w:1.8s}.hb-fire i:nth-child(10){--x:81;--d:3.5s;--w:.4s}.hb-fire i:nth-child(11){--x:89;--d:3.1s;--w:2.2s}.hb-fire i:nth-child(12){--x:95;--d:3.9s;--w:1.3s}
+@keyframes ember{0%{transform:translate(0,0) scale(1);opacity:0}15%{opacity:.9}100%{transform:translate(14px,-190px) scale(.2);opacity:0}}
+.hb-dot{color:#2fbf71;font-weight:700;margin-left:.5rem;animation:blink 1.4s infinite} @keyframes blink{50%{opacity:.25}}
+.hb-bar{display:flex;height:18px;border-radius:9px;overflow:hidden;background:var(--l);margin:.5rem 0} .hb-bar i{animation:grow 1.2s ease backwards}
+.hb-an{padding-left:1.1rem;line-height:1.55} .hb-an li{margin:.35rem 0} .hb-in{animation:hbin .6s ease backwards} @keyframes hbin{from{opacity:0;transform:translateY(10px)}}
+.hb-svg{width:100%;height:auto;display:block;overflow:visible} .hb-col{stroke:none;fill:#ff7a3d;transform-box:fill-box;transform-origin:bottom;animation:hbup .7s ease backwards} .hb-col:hover{fill:#ffd08a} @keyframes hbup{from{transform:scaleY(0)}}
+.hb-px,.hb-cum{fill:none;stroke:#2ee6bd;stroke-width:2;pointer-events:none} .hb-cum{stroke:#ff7a3d;stroke-width:2.5} .hb-area{fill:#ff7a3d22;stroke:none}
+tr.hb-new td{animation:hbflash 2.5s ease} @keyframes hbflash{from{background:#ff7a3d88}}
 /* v2 */
 :root{--land:light-dark(#d5dce7,#18302a)} #hi{font-size:clamp(1.4rem,3.5vw,2.4rem)} #clock{font-variant-numeric:tabular-nums;margin-right:.6rem}
 [data-src]::after{content:attr(data-src);display:block;grid-column:1/-1;width:100%;text-align:right;font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--dim);padding-top:.4rem} [data-live]::after{color:#2fbf71;content:"● " attr(data-src)} .tm[data-src]::after{position:absolute;right:4px;bottom:3px;width:auto;padding:1px 8px;background:#000c;border-radius:4px}
@@ -995,10 +1006,19 @@ html{font-size:13.5px} body{font-size:13px}
 <h2>Story timelines</h2><div class="stories">@@STORIES@@</div>
 <h2>News map</h2><div class="mapwrap"><div class="box" id="world">Loading map…</div><div class="box" id="place">Click a dot to read the headlines for that country.</div></div>
 <div class="run"><h2>All news</h2><div class="row"><button data-c="">All</button>@@CHIPS@@</div><p><small>Tone and notes are generated from keywords. They can be wrong and are not investment advice.</small></p><div class="nums">@@PULSE@@</div><p><input id="q" type="search" placeholder="Search headlines" aria-label="Search headlines"></p>@@RUN@@<button id="more">Load more</button></div></div>
-<div data-page="market"><div class="row" id="mk"><button data-k="tape">The Tape</button><button data-k="scr">Screener</button><button data-k="pred">Predictions</button></div>
+<div data-page="market"><div class="row" id="mk"><button data-k="tape">The Tape</button><button data-k="scr">Screener</button><button data-k="pred">Predictions</button><button data-k="burn">HYPE Burn</button></div>
 <div data-mk="tape"><div class="tiles" id="hs"></div><div class="tm" id="tm">Loading Hyperliquid…</div><small>Tile size follows 24h volume (compressed); colour is the 24h move. Hyperliquid perpetuals, not exchange closing prices.</small>
 <div class="lqsec"><h2>Liquidations</h2><div class="box"><div class="ct"><div><h3>Liquidation heatmap</h3><small id="lqs"></small></div><div><div class="row" id="lqw"></div><div class="row" id="lqv"></div></div></div><div class="tm vt" id="lqm"></div><div class="kpis" id="lqk"></div><div id="lql"></div></div></div>
 <div class="row" id="tr"></div><div class="charts two" id="lines"></div></div>
+<div data-mk="burn" hidden>
+<div class="hb-hero"><div class="hb-fire" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<small>HYPE permanently removed by the Assistance Fund <span class="hb-dot">● LIVE</span></small><strong id="hbtot">Loading…</strong><span id="hbusd"></span></div>
+<div class="tiles" id="hbk"></div>
+<div class="box" data-src="Hyperliquid · token details"><h3>Supply</h3><div class="hb-sup" id="hbsup"></div></div>
+<div class="box"><h3>Analysis</h3><ul class="hb-an" id="hban"><li>Loading history…</li></ul></div>
+<div class="box" data-src="DefiLlama · Hyperliquid daily candles"><div class="ct"><div><h3>Burn history</h3><small id="hbsub"></small></div><div><div class="row" id="hbr"></div><div class="row" id="hbu"></div></div></div><div id="hbch"></div><h3>Cumulative</h3><div id="hbcum"></div></div>
+<div class="box scroll" data-live data-src="Hyperliquid fills"><h3>Latest buybacks</h3><table id="hbt"></table></div>
+<small>Total is the fund's on-chain HYPE balance. HyperEVM gas burns are not included. History is DefiLlama "holders revenue" in USD (it includes some non-buyback items such as burned priority fees); HYPE amounts in history are estimates using each day's closing price.</small></div>
 <div data-mk="pred"><div class="tiles" id="pstat"></div><h3>Biggest moves</h3><div class="moves" id="moves"></div><div class="row" id="ps"></div><div class="pboard" id="pm"></div><small>Kalshi (K) and Polymarket (P) combined. Each card lists the most traded markets in that category. Snapshot from the last site update.</small><div class="box scroll"><h3>Most traded</h3><table id="ptop"></table></div></div>
 <div data-mk="scr"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
 <input id="sq" type="search" placeholder="Search the screener" aria-label="Search the screener"><div class="row" id="cls"></div><div class="box scroll"><table class="scr" id="scr"></table></div>
@@ -1391,7 +1411,72 @@ function preds(){
 }
 let mk='tape';
 function mtab(k){mk=k;$('[data-mk]').forEach(p=>p.hidden=p.dataset.mk!==k);$('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k))}
-$('[data-k]').forEach(b=>b.onclick=()=>mtab(b.dataset.k));mtab(mk);preds();
+const AF='0xfefefefefefefefefefefefefefefefefefefefe';
+let hbOn,hbD=[],hbR=90,hbU='HYPE',hbS={},hbSeen=new Set();
+function hbCount(el,to,f){const from=el._v||0,t0=performance.now();el._v=to;
+ const step=t=>{const k=Math.min((t-t0)/1200,1);el.textContent=f(from+(to-from)*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step);setTimeout(()=>el.textContent=f(to),1300)}
+async function hbLive(){
+ try{
+  if(!hbS.meta){const m=await hl({type:'spotMeta'}),t=m.tokens.find(x=>x.name==='HYPE');hbS.meta={id:t.tokenId,pairs:m.universe.filter(u=>u.tokens[0]===t.index).map(u=>u.name)}}
+  const [bal,det,fills]=await Promise.all([hl({type:'spotClearinghouseState',user:AF}),hl({type:'tokenDetails',tokenId:hbS.meta.id}),hl({type:'userFills',user:AF,aggregateByTime:true})]);
+  const burned=+(bal.balances.find(b=>b.coin==='HYPE')||{}).total,px=+(det.markPx||det.midPx);
+  if(!burned||!px)throw 0;
+  hbS.burned=burned;hbS.px=px;hbS.circ=+det.circulatingSupply;hbS.max=1e9;
+  hbCount(id('hbtot'),burned,v=>Math.round(v).toLocaleString('en-US')+' HYPE');
+  hbCount(id('hbusd'),burned*px,v=>'worth $'+big(v)+' at $'+n(px));
+  const p=burned/1e9*100,c=hbS.circ/1e9*100;
+  id('hbsup').innerHTML=`<div class="hb-bar"><i style="width:${p}%;background:#ff7a3d"></i><i style="width:${Math.min(c,100-p)}%;background:#2ee6bd"></i></div><div class="stats2"><span><b style="color:#ff7a3d">■</b> Burned ${big(burned)} (${p.toFixed(2)}% of 1B)</span><span><b style="color:#2ee6bd">■</b> Circulating ${big(hbS.circ)} (${c.toFixed(1)}%)</span><span>■ Rest ${big(Math.max(1e9-burned-hbS.circ,0))}</span></div>`;
+  const buys=fills.filter(f=>f.side==='B'&&hbS.meta.pairs.includes(f.coin)).sort((a,b)=>b.time-a.time).slice(0,15);
+  id('hbt').innerHTML=buys.length?'<tr><th>Time (WIB)</th><th>Price</th><th>HYPE</th><th>Value</th><th>Tx</th></tr>'+buys.map(f=>{const k=f.tid||f.time+f.sz,fresh=hbSeen.size&&!hbSeen.has(k);return `<tr class="${fresh?'hb-new':''}"><td>${new Date(f.time).toLocaleString('en-GB',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})}</td><td>$${n(f.px,3)}</td><td>${n(f.sz)}</td><td>$${n(f.px*f.sz,0)}</td><td>${f.hash&&!/^0x0+$/.test(f.hash)?ext('https://app.hyperliquid.xyz/explorer/tx/'+f.hash,f.hash.slice(0,8)+'…'):'–'}</td></tr>`}).join(''):'<tr><td>No recent buys returned.</td></tr>';
+  buys.forEach(f=>hbSeen.add(f.tid||f.time+f.sz));
+  hbStats();
+ }catch(e){if(!hbS.burned)id('hbtot').textContent='Data unavailable, retrying…'}
+}
+async function hbHist(){
+ try{
+  const d=await J('https://api.llama.fi/summary/fees/hyperliquid?dataType=dailyHoldersRevenue');
+  let c=[];try{c=await hl({type:'candleSnapshot',req:{coin:'@107',interval:'1d',startTime:Date.UTC(2024,10,1),endTime:Date.now()}})}catch(e){}
+  const px={};c.forEach(k=>px[new Date(k.t).toISOString().slice(0,10)]=+k.c);
+  const today=new Date().toISOString().slice(0,10);
+  hbD=d.totalDataChart.map(([t,v])=>{const k=new Date(t*1000).toISOString().slice(0,10);return {k,usd:+v,px:px[k],hype:px[k]?v/px[k]:null}}).filter(x=>x.k<today);
+  if(!hbD.length)throw 0;hbDraw();hbStats();
+ }catch(e){id('hban').innerHTML='<li>Burn history is unavailable right now.</li>';id('hbch').textContent='';hbDone=0}
+}
+let hbDone;
+const hbSum=(a,k)=>a.reduce((t,x)=>t+(x[k]||0),0);
+function hbStats(){
+ if(!hbD.length)return;
+ const last=hbD[hbD.length-1],w=hbD.slice(-7),m=hbD.slice(-30),pm=hbD.slice(-60,-30),avg7=hbSum(w,'usd')/w.length,avg30=hbSum(m,'usd')/m.length;
+ const yr=avg30*365,yrH=hbS.px?yr/hbS.px:0,ch=(a,b)=>b?(a/b-1)*100:0,prev=hbSum(pm,'usd');
+ const kp=[['Last full day',usd(last.usd),last.hype?'≈ '+big(last.hype)+' HYPE':last.k],['7 days',usd(hbSum(w,'usd')),'≈ '+big(hbSum(w,'hype'))+' HYPE'],['30 days',usd(hbSum(m,'usd')),'≈ '+big(hbSum(m,'hype'))+' HYPE'],['1 year',usd(hbSum(hbD.slice(-365),'usd')),'≈ '+big(hbSum(hbD.slice(-365),'hype'))+' HYPE'],['Annual pace',usd(yr),'30-day average × 365']];
+ id('hbk').innerHTML=kp.map((x,i)=>`<div class="hb-in" style="animation-delay:${i*80}ms"><small>${x[0]}</small><b>${x[1]}</b><small>${x[2]}</small></div>`).join('');
+ const top=hbD.slice(-365).reduce((a,b)=>b.usd>a.usd?b:a),trend=ch(avg7,avg30),li=[];
+ li.push(`<b>Momentum:</b> the 7-day average is ${usd(avg7)} a day, ${pc(trend)} against the 30-day average. Buybacks are ${trend>10?'speeding up':trend<-10?'slowing down':'holding steady'}.`);
+ if(prev)li.push(`<b>Month on month:</b> the last 30 days are ${pc(ch(hbSum(m,'usd'),prev))} against the 30 days before.`);
+ if(hbS.circ&&yrH)li.push(`<b>Pace:</b> at today's price, the current rate would buy about ${big(yrH)} HYPE a year, ${(yrH/hbS.circ*100).toFixed(2)}% of circulating supply. Another 1% of the 1B supply would take about ${Math.round(1e7/(yrH/365)).toLocaleString('en-US')} days.`);
+ if(hbS.px&&hbS.burned)li.push(`<b>Price effect:</b> a lower HYPE price lets the same fees burn more tokens. This estimate ignores new unlocks and emissions, so it does not show whether net supply is shrinking.`);
+ li.push(`<b>Biggest day (1 year):</b> ${top.k} with ${usd(top.usd)}.`);
+ id('hban').innerHTML=li.map((x,i)=>`<li class="hb-in" style="animation-delay:${i*120}ms">${x}</li>`).join('');
+}
+function hbDraw(){
+ id('hbr').innerHTML=[[30,'30D'],[90,'3M'],[180,'6M'],[365,'1Y'],[0,'All']].map(([v,t])=>`<button data-hr="${v}" aria-pressed="${v===hbR}">${t}</button>`).join('');
+ id('hbu').innerHTML=['HYPE','USD'].map(v=>`<button data-hu="${v}" aria-pressed="${v===hbU}">${v}</button>`).join('');
+ $('[data-hr]').forEach(b=>b.onclick=()=>{hbR=+b.dataset.hr;hbDraw()});$('[data-hu]').forEach(b=>b.onclick=()=>{hbU=b.dataset.hu;hbDraw()});
+ const k=hbU==='USD'?'usd':'hype',a=(hbR?hbD.slice(-hbR):hbD).filter(x=>x[k]!=null),W=1000,H=280;
+ if(!a.length){id('hbch').textContent='No price data for HYPE estimates. Switch to USD.';id('hbcum').textContent='';return}
+ const mx=Math.max(...a.map(x=>x[k]))||1,bw=W/a.length,ps=a.map(x=>x.px).filter(Boolean),lo=Math.min(...ps),rg=Math.max(...ps)-lo||1;
+ const line=a.map((x,i)=>x.px?`${(i+.5)*bw},${H-10-(x.px-lo)/rg*(H-30)}`:'').join(' ');
+ const unit=v=>hbU==='USD'?'$'+big(v):big(v)+' HYPE';
+ id('hbch').innerHTML=`<svg viewBox="0 0 ${W} ${H}" class="hb-svg">${a.map((x,i)=>`<rect class="hb-col" style="animation-delay:${i/a.length*600}ms" x="${i*bw+bw*.12}" y="${H-x[k]/mx*(H-20)}" width="${bw*.76}" height="${x[k]/mx*(H-20)}"><title>${x.k} · ${unit(x[k])}${x.px?' · HYPE $'+n(x.px):''}</title></rect>`).join('')}${ps.length?`<polyline class="hb-px draw" pathLength="1" points="${line}"/>`:''}</svg><div class="stats2"><span><b style="color:#ff7a3d">■</b> Daily burn (peak ${unit(mx)})</span><span><b style="color:#2ee6bd">—</b> HYPE price</span><span>${a[0].k} → ${a[a.length-1].k}</span></div>`;
+ let t=0;const cu=a.map(x=>t+=x[k]),pts=cu.map((v,i)=>`${(i+.5)*bw},${160-v/t*150}`).join(' ');
+ id('hbcum').innerHTML=`<svg viewBox="0 0 ${W} 160" class="hb-svg"><polygon class="hb-area" points="${bw/2},160 ${pts} ${W-bw/2},160"/><polyline class="hb-cum draw" pathLength="1" points="${pts}"/></svg><div class="stats2"><span>Total in this window: ${unit(t)}</span></div>`;
+ id('hbsub').textContent=`${a.length} days · hover a bar for details`;
+}
+function burn(){
+ if(!hbOn){hbOn=1;setInterval(()=>{if(mk==='burn'&&location.hash==='#market'&&!document.hidden)hbLive()},30000)}
+ hbLive();if(!hbDone){hbDone=1;hbHist()}
+}
+$('[data-k]').forEach(b=>b.onclick=()=>{mtab(b.dataset.k);if(b.dataset.k==='burn')burn()});mtab(mk);preds();
 const BM=@@BM@@,CV=@@CURVE@@,PL=@@PLACES@@,ETFV=@@ETF@@;
 const load=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.append(s)});
 async function world(){
