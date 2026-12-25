@@ -693,6 +693,26 @@ def desks(data):
             print(name, ex, file=sys.stderr)
     return desk("World risk", wr), desk("Private equity", pe)
 
+def venue_volumes():
+    def get(path):
+        for wait in (0, 20, 45):
+            time.sleep(wait)
+            try:
+                r = requests.get("https://api.coingecko.com/api/v3/" + path, timeout=30, headers={"User-Agent": "ai-news-reader/1.0"})
+                r.raise_for_status()
+                return r.json()
+            except Exception as ex:
+                print("volume:", path, ex, file=sys.stderr)
+        return None
+    out = {"vs": [], "vd": []}
+    try:
+        btc = get("simple/price?ids=bitcoin&vs_currencies=usd")["bitcoin"]["usd"]
+        for key, path in (("vs", "exchanges?per_page=20"), ("vd", "derivatives/exchanges?order=trade_volume_24h_btc_desc&per_page=20")):
+            out[key] = [{"n": x["name"], "w": float(x.get("trade_volume_24h_btc") or 0) * btc} for x in get(path) or []]
+    except Exception as ex:
+        print("volume:", ex, file=sys.stderr)
+    return json.dumps(out).replace("<", "\\u003c")
+
 def render(data, failed):
     load_market()
     load_macro()
@@ -718,7 +738,7 @@ def render(data, failed):
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:200]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"BRIEF": brief, "BFCH": bfch, "DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
-        "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "CMP": compare(), "SOURCES": sources(), "TRUMP": trump_html(), "AINEWS": ai_news(data), **dict(zip(("RISKDESK", "PEDESK"), desks(data))), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "CMP": compare(), "SOURCES": sources(), "TRUMP": trump_html(), "AINEWS": ai_news(data), "VOL": venue_volumes(), **dict(zip(("RISKDESK", "PEDESK"), desks(data))), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} articles from {len({i[1] for i in lead})} sources", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
         "ODDS": f"<section class='box'><h2>Polymarket odds</h2><ul>{o}</ul><em>Market prices at last update, not certainties.</em></section>" if o else ""}
@@ -1381,10 +1401,9 @@ function vmap(el,l){
  l=l.filter(x=>x.w>0).sort((a,b)=>b.w-a.w).slice(0,14);if(!l.length){id(el).textContent='Volume data is unavailable.';return}
  id(el).innerHTML=split(l,0,0,W,H).map(([i,x,y,w,h],k)=>`<div class="tl lq fade" title="${esc(i.n)} $${big(i.w)}" style="${box(x,y,w,h)};animation-delay:${k*50}ms;background:hsl(${150+k*5} 62% ${42-k}%);font-size:clamp(9px,${Math.min(w,h*1.6)/W*5}vw,26px)"><b>${esc(i.n)}</b><small>$${big(i.w)}</small></div>`).join('');
 }
+const VOL=@@VOL@@;
 async function volumes(){
- const btc=await J('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd').then(d=>d.bitcoin.usd).catch(()=>0);
- const cg=(u,el)=>J(u).then(d=>vmap(el,d.map(x=>({n:x.name,w:+x.trade_volume_24h_btc*btc})))).catch(()=>vmap(el,[]));
- cg('https://api.coingecko.com/api/v3/exchanges?per_page=20','vs');cg('https://api.coingecko.com/api/v3/derivatives/exchanges?order=trade_volume_24h_btc_desc&per_page=20','vd');
+ vmap('vs',VOL.vs);vmap('vd',VOL.vd);
  const [d,h]=await Promise.allSettled([J('https://api.llama.fi/overview/dexs?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true'),hl({type:'metaAndAssetCtxs'})]);
  const l=(d.value?.protocols||[]).map(p=>({n:p.name,w:p.total24h}));if(h.value)l.push({n:'Hyperliquid perps',w:h.value[1].reduce((t,c)=>t+ +c.dayNtlVlm,0)});vmap('vx',l);
 }
