@@ -713,6 +713,40 @@ def venue_volumes():
         print("volume:", ex, file=sys.stderr)
     return json.dumps(out).replace("<", "\\u003c")
 
+def liquidations():
+    key = __import__("os").environ.get("COINALYZE_API_KEY", "").strip()
+    if not key:
+        return "null"
+    def get(path, **params):
+        for _ in range(4):
+            r = requests.get("https://api.coinalyze.net/v1/" + path, params=params, headers={"api_key": key}, timeout=40)
+            if r.status_code != 429:
+                r.raise_for_status()
+                return r.json()
+            time.sleep(float(r.headers.get("Retry-After", 30)) + 1)
+        raise ValueError("rate limited")
+    try:
+        names = {x["code"]: x["name"] for x in get("exchanges")}
+        want = ("Binance", "Bybit", "OKX", "Hyperliquid", "Bitget", "Gate.io")
+        coins = "BTC ETH SOL XRP DOGE BNB HYPE ZEC ADA SUI".split()
+        best = {}
+        for m in get("future-markets"):
+            ex, coin, quote = names.get(m.get("exchange")), m.get("base_asset"), m.get("quote_asset")
+            if ex in want and coin in coins and m.get("is_perpetual") and quote in ("USDT", "USD", "USDC"):
+                rank = ("USDT", "USD", "USDC").index(quote)
+                if (ex, coin) not in best or rank < best[(ex, coin)][0]:
+                    best[(ex, coin)] = (rank, m["symbol"])
+        syms = {v[1]: k for k, v in best.items()}
+        now, rows, keys = int(time.time()), [], list(syms)
+        for i in range(0, len(keys), 20):
+            for d in get("liquidation-history", symbols=",".join(keys[i:i+20]), interval="1hour", **{"from": now - 86400, "to": now}, convert_to_usd="true"):
+                ex, coin = syms[d["symbol"]]
+                rows += [[ex, coin, h["t"], round(h.get("l") or 0), round(h.get("s") or 0)] for h in d["history"]]
+        return json.dumps({"at": now, "rows": rows})
+    except Exception as ex:
+        print("liquidations:", ex, file=sys.stderr)
+        return "null"
+
 def render(data, failed):
     load_market()
     load_macro()
@@ -738,7 +772,7 @@ def render(data, failed):
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:200]) + "</section>" for c, v in data.items() if v)
     o = odds()
     parts = {"BRIEF": brief, "BFCH": bfch, "DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
-        "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "CMP": compare(), "SOURCES": sources(), "TRUMP": trump_html(), "AINEWS": ai_news(data), "VOL": venue_volumes(), **dict(zip(("RISKDESK", "PEDESK"), desks(data))), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
+        "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "CMP": compare(), "SOURCES": sources(), "TRUMP": trump_html(), "AINEWS": ai_news(data), "VOL": venue_volumes(), "LIQ": liquidations(), **dict(zip(("RISKDESK", "PEDESK"), desks(data))), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} articles from {len({i[1] for i in lead})} sources", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
         "ODDS": f"<section class='box'><h2>Polymarket odds</h2><ul>{o}</ul><em>Market prices at last update, not certainties.</em></section>" if o else ""}
@@ -928,6 +962,7 @@ html{font-size:13.5px} body{font-size:13px}
 [data-page="outlook"]:not(.more)>h2,[data-page="outlook"]:not(.more)>.ban,[data-page="outlook"]:not(.more)>.tiles,[data-page="outlook"]:not(.more)>small,[data-page="outlook"]:not(.more) .box:has(#fredview){grid-column:1/-1}
 [data-page="outlook"]:not(.more) .box{width:auto!important;margin:0!important;display:block!important} [data-page="outlook"] .box[hidden]{display:none!important} [data-page="outlook"]>h2{margin:.5rem 0 0!important}
 .grid.vols{grid-template-columns:repeat(2,minmax(0,1fr))!important} @media(max-width:60rem){.grid.vols{grid-template-columns:minmax(0,1fr)!important}} .grid.vols>.wide{grid-column:1/-1} .vt{height:24rem!important;container-type:inline-size} .vt .tl{padding:0 3px} .vt .tl b{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.lqsec{width:100%;margin:1.5rem 0} .lqsec .box{margin:0;width:100%} .lqsec h2{margin:0 0 .6rem} #lqm{height:30rem!important} .lqsec .kpis{grid-template-columns:repeat(3,minmax(0,1fr));text-align:center} @media(max-width:40rem){.lqsec .kpis{grid-template-columns:minmax(0,1fr)}}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="radar">Radar</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button></div></nav>
@@ -940,6 +975,7 @@ html{font-size:13.5px} body{font-size:13px}
 <div class="run"><h2>All news</h2><div class="row"><button data-c="">All</button>@@CHIPS@@</div><p><small>Tone and notes are generated from keywords. They can be wrong and are not investment advice.</small></p><div class="nums">@@PULSE@@</div><p><input id="q" type="search" placeholder="Search headlines" aria-label="Search headlines"></p>@@RUN@@<button id="more">Load more</button></div></div>
 <div data-page="market"><div class="row" id="mk"><button data-k="tape">The Tape</button><button data-k="scr">Screener</button><button data-k="pred">Predictions</button></div>
 <div data-mk="tape"><div class="tiles" id="hs"></div><div class="tm" id="tm">Loading Hyperliquid…</div><small>Tile size follows 24h volume (compressed); colour is the 24h move. Hyperliquid perpetuals, not exchange closing prices.</small>
+<div class="lqsec"><h2>Liquidations</h2><div class="box"><div class="ct"><div><h3>Liquidation heatmap</h3><small id="lqs"></small></div><div><div class="row" id="lqw"></div><div class="row" id="lqv"></div></div></div><div class="tm vt" id="lqm"></div><div class="kpis" id="lqk"></div></div></div>
 <div class="row" id="tr"></div><div class="charts two" id="lines"></div></div>
 <div data-mk="pred"><div class="tiles" id="pstat"></div><h3>Biggest moves</h3><div class="moves" id="moves"></div><div class="row" id="ps"></div><div class="pboard" id="pm"></div><small>Kalshi (K) and Polymarket (P) combined. Each card lists the most traded markets in that category. Snapshot from the last site update.</small><div class="box scroll"><h3>Most traded</h3><table id="ptop"></table></div></div>
 <div data-mk="scr"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
@@ -1402,6 +1438,19 @@ function vmap(el,l){
  l=l.filter(x=>x.w>0&&!/kalshi|polymarket/i.test(x.n)).map(x=>({...x,n:x.n.replace(/ \(?Futures\)?$/i,'')})).sort((a,b)=>b.w-a.w).slice(0,14);if(!l.length){id(el).textContent='Volume data is unavailable.';return}
  id(el).innerHTML=split(l,0,0,W,H).map(([i,x,y,w,h],k)=>`<div class="tl lq fade" title="${esc(i.n)} $${big(i.w)}" style="${box(x,y,w,h)};animation-delay:${k*50}ms;background:hsl(${150+k*5} 62% ${42-k}%);font-size:clamp(9px,${Math.min(w/(i.n.length*.66),h*.24)/W*100}cqw,28px)"><b>${esc(i.n)}</b><small>$${big(i.w)}</small></div>`).join('');
 }
+const LIQ=@@LIQ@@;let lqh=24,lqby=0;
+function liqs(){
+ if(!LIQ||!LIQ.rows.length){id('lqm').innerHTML='<p style="padding:1rem">Liquidation data is not set up or unavailable. Add the COINALYZE_API_KEY secret, then run the workflow.</p>';return}
+ id('lqw').innerHTML=[1,4,12,24].map(h=>`<button data-lh="${h}" aria-pressed="${h===lqh}">${h}h</button>`).join('');
+ id('lqv').innerHTML=['Exchange','Coin'].map((t,i)=>`<button data-lb="${i}" aria-pressed="${i===lqby}">${t}</button>`).join('');
+ const g={};let L=0,S=0;LIQ.rows.filter(r=>r[2]>=LIQ.at-lqh*3600-3599).forEach(r=>{const k=r[lqby],o=g[k]=g[k]||{n:k,w:0,s:0};o.w+=r[3]+r[4];o.s+=r[4];L+=r[3];S+=r[4]});
+ const l=Object.values(g).filter(x=>x.w>0).sort((a,b)=>b.w-a.w);
+ id('lqm').innerHTML=split(l,0,0,W,H).map(([i,x,y,w,h])=>{const p=i.s/i.w;return`<div class="tl fade" style="${box(x,y,w,h)};background:${p>=.5?'#f23645':'#22ab94'};font-size:clamp(9px,${Math.min(w/(i.n.length*.66),h*.2)/W*100}cqw,40px)"><b>${esc(i.n)}</b><span>$${big(i.w)}</span><small>${p>=.5?'Short':'Long'} ${(Math.max(p,1-p)*100).toFixed(1)}%</small></div>`}).join('');
+ const k=(a,b)=>`<div><small>${a}</small><b>${b}</b></div>`;
+ id('lqk').innerHTML=k('Total','$'+big(L+S))+k('Longs liquidated',`<span class="down">$${big(L)}</span>`)+k('Shorts liquidated',`<span class="up">$${big(S)}</span>`);
+ id('lqs').innerHTML=`Snapshot ${new Date(LIQ.at*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})} WIB · 10 major coins · Red: shorts dominate, green: longs · Data by <a href="https://coinalyze.net" target="_blank" rel="noopener">Coinalyze</a>`;
+ $('[data-lh]').forEach(b=>b.onclick=()=>{lqh=+b.dataset.lh;liqs()});$('[data-lb]').forEach(b=>b.onclick=()=>{lqby=+b.dataset.lb;liqs()});
+}
 const VOL=@@VOL@@;
 async function volumes(){
  vmap('vs',VOL.vs);vmap('vd',VOL.vd);
@@ -1431,7 +1480,7 @@ function show(){
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
  $('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(v==='radar')radar();
- if(v==='market'&&!lqOn){lqOn=true;volumes()}
+ if(v==='market'&&!lqOn){lqOn=true;liqs();volumes()}
  if(v==='outlook'&&!mktOn){mktOn=true;panels(MKT,'mkt','mk')}
  if(done[v])return;done[v]=1;
  if(v==='market'){tape();setInterval(()=>{if(mk==='tape'&&location.hash==='#market')tape()},120000);cex();dex();setInterval(()=>{if(!id('cex').closest('[data-page]').hidden){cex();dex()}},60000)}
