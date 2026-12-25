@@ -927,6 +927,7 @@ html{font-size:13.5px} body{font-size:13px}
 [data-page="outlook"]:not(.more):not([hidden]){display:grid!important;columns:auto!important;grid-template-columns:repeat(auto-fit,minmax(min(36rem,100%),1fr));grid-auto-flow:row dense;gap:1rem;align-items:stretch}
 [data-page="outlook"]:not(.more)>h2,[data-page="outlook"]:not(.more)>.ban,[data-page="outlook"]:not(.more)>.tiles,[data-page="outlook"]:not(.more)>small,[data-page="outlook"]:not(.more) .box:has(#fredview){grid-column:1/-1}
 [data-page="outlook"]:not(.more) .box{width:auto!important;margin:0!important;display:block!important} [data-page="outlook"] .box[hidden]{display:none!important} [data-page="outlook"]>h2{margin:.5rem 0 0!important}
+.grid.vols{grid-template-columns:repeat(2,minmax(0,1fr))!important} @media(max-width:60rem){.grid.vols{grid-template-columns:minmax(0,1fr)!important}} .grid.vols>.wide{grid-column:1/-1} .vt{height:24rem!important;container-type:inline-size} .vt .tl{padding:0 3px} .vt .tl b{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="radar">Radar</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button></div></nav>
@@ -943,7 +944,7 @@ html{font-size:13.5px} body{font-size:13px}
 <div data-mk="pred"><div class="tiles" id="pstat"></div><h3>Biggest moves</h3><div class="moves" id="moves"></div><div class="row" id="ps"></div><div class="pboard" id="pm"></div><small>Kalshi (K) and Polymarket (P) combined. Each card lists the most traded markets in that category. Snapshot from the last site update.</small><div class="box scroll"><h3>Most traded</h3><table id="ptop"></table></div></div>
 <div data-mk="scr"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
 <input id="sq" type="search" placeholder="Search the screener" aria-label="Search the screener"><div class="row" id="cls"></div><div class="box scroll"><table class="scr" id="scr"></table></div>
-<h2>24h volume by venue</h2><div class="grid"><div class="box"><h3>CEX spot</h3><div class="tm vt" id="vs"></div></div><div class="box"><h3>CEX derivatives</h3><div class="tm vt" id="vd"></div></div><div class="box wide"><h3>DEX</h3><div class="tm vt" id="vx"></div></div></div>
+<h2>24h volume by venue</h2><div class="grid vols"><div class="box"><h3>CEX spot</h3><div class="tm vt" id="vs"></div></div><div class="box"><h3>CEX derivatives</h3><div class="tm vt" id="vd"></div></div><div class="box wide"><h3>DEX</h3><div class="tm vt" id="vx"></div></div></div>
 <h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div></div></div></div>
 <div data-page="macro"><div class="row seg" id="mt"><button data-j="bias">Asset bias</button><button data-j="brief">US macro brief</button><button data-j="curve">Yield curve</button><button data-j="btc">BTC vs M2</button><button data-j="ind">Indicators</button></div><div data-mc="bias"><h2>Where assets lean after the latest FRED data</h2>
 <div class="tiles" id="msum"></div><div class="box"><h3>Ranking: strongest to weakest</h3><div id="rank"></div></div><div class="mwrap"><div id="flow"></div><div class="box" id="why"></div></div>
@@ -1275,7 +1276,7 @@ async function lines(){
  id('tr').innerHTML=[[1,'24 hours'],[7,'7 days']].map(([v,l])=>`<button data-t="${v}" aria-pressed="${v===tspan}">${l}</button>`).join('');
  $('[data-t]').forEach(b=>b.onclick=()=>{tspan=+b.dataset.t;lines()});
  const names=t=>THEME.find(x=>x[0]===t)[1].split(' ');
- const sets={Stocks:m=>m.x&&['AI and cloud','Semiconductors','Memory','Big tech'].some(t=>names(t).includes(m.n)),Indices:m=>m.x&&names('Indices').includes(m.n),Commodities:m=>m.x&&[...names('Metals'),...names('Energy')].includes(m.n),Crypto:m=>!m.x};
+ const sets={Stocks:m=>m.x&&['AAPL','GOOGL','MSFT','NVDA','AMZN'].includes(m.n),Indices:m=>m.x&&names('Indices').includes(m.n),Commodities:m=>m.x&&[...names('Metals'),...names('Energy')].includes(m.n),Crypto:m=>!m.x};
  const end=Date.now(),span=tspan,t0=end-span*864e5;
  const panels=(await Promise.all(Object.entries(sets).map(async([title,f])=>{
   const list=mkts.filter(f).sort((a,b)=>b.vol-a.vol).slice(0,5);
@@ -1398,8 +1399,8 @@ $('[data-tf]').forEach(b=>b.onclick=()=>{const f=b.dataset.tf;$('.tc').forEach(c
 function radar(){if(!radarOn){radarOn=true;panels(RADAR,'radar','rd')}}
 let lqOn=false;
 function vmap(el,l){
- l=l.filter(x=>x.w>0).sort((a,b)=>b.w-a.w).slice(0,14);if(!l.length){id(el).textContent='Volume data is unavailable.';return}
- id(el).innerHTML=split(l,0,0,W,H).map(([i,x,y,w,h],k)=>`<div class="tl lq fade" title="${esc(i.n)} $${big(i.w)}" style="${box(x,y,w,h)};animation-delay:${k*50}ms;background:hsl(${150+k*5} 62% ${42-k}%);font-size:clamp(9px,${Math.min(w,h*1.6)/W*5}vw,26px)"><b>${esc(i.n)}</b><small>$${big(i.w)}</small></div>`).join('');
+ l=l.filter(x=>x.w>0&&!/kalshi|polymarket/i.test(x.n)).map(x=>({...x,n:x.n.replace(/ \(?Futures\)?$/i,'')})).sort((a,b)=>b.w-a.w).slice(0,14);if(!l.length){id(el).textContent='Volume data is unavailable.';return}
+ id(el).innerHTML=split(l,0,0,W,H).map(([i,x,y,w,h],k)=>`<div class="tl lq fade" title="${esc(i.n)} $${big(i.w)}" style="${box(x,y,w,h)};animation-delay:${k*50}ms;background:hsl(${150+k*5} 62% ${42-k}%);font-size:clamp(9px,${Math.min(w/(i.n.length*.66),h*.24)/W*100}cqw,28px)"><b>${esc(i.n)}</b><small>$${big(i.w)}</small></div>`).join('');
 }
 const VOL=@@VOL@@;
 async function volumes(){
