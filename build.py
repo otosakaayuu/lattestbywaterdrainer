@@ -747,6 +747,22 @@ def liquidations():
         print("liquidations:", ex, file=sys.stderr)
         return "null"
 
+def idx_snap():
+    """Europe and VIX are not on Hyperliquid: hourly snapshot from Yahoo."""
+    out = []
+    for name, sym in (("EU50", "^STOXX50E"), ("VIX", "^VIX")):
+        try:
+            r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/" + requests.utils.quote(sym),
+                             params={"range": "1mo", "interval": "30m"}, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+            r.raise_for_status()
+            res = r.json()["chart"]["result"][0]
+            pts = [[t * 1000, round(c, 2)] for t, c in zip(res["timestamp"], res["indicators"]["quote"][0]["close"]) if c]
+            if len(pts) > 1:
+                out.append({"n": name, "p": pts})
+        except Exception as ex:
+            print(f"index {name}: {ex}", file=sys.stderr)
+    return json.dumps(out)
+
 def render(data, failed):
     load_market()
     load_macro()
@@ -771,7 +787,7 @@ def render(data, failed):
     chips = "".join(f'<button data-c="{E(c)}">{E(c)}</button>' for c in data)
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:200]) + "</section>" for c, v in data.items() if v)
     o = odds()
-    parts = {"BRIEF": brief, "BFCH": bfch, "DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
+    parts = {"IDXY": idx_snap(), "BRIEF": brief, "BFCH": bfch, "DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
         "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "CMP": compare(), "SOURCES": sources(), "TRUMP": trump_html(), "AINEWS": ai_news(data), "VOL": venue_volumes(), "LIQ": liquidations(), **dict(zip(("RISKDESK", "PEDESK"), desks(data))), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} articles from {len({i[1] for i in lead})} sources", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
@@ -1292,7 +1308,7 @@ function treemap(el,groups,color,label){
  id(el).innerHTML=split(groups,0,0,W,H).map(([g,x,y,w,h])=>`<div class="gh" style="${box(x,y,w,hh)}">${esc(g.name)} <b>${g.note||''}</b></div>`+split(g.items,x,y+hh,w,Math.max(h-hh,1)).map(([i,a,b,c,d])=>`<div class="tl" title="${esc(i.tip)}" style="${box(a,b,c,d)};background:${color(i)};font-size:clamp(8px,${Math.min(c,d*2)/W*14}vw,30px)">${c>38&&d>22?label(i):''}</div>`).join('')).join('');
 }
 const heatc=v=>`hsl(${v<0?8:155} ${25+Math.min(Math.abs(v),6)*7}% ${36-Math.min(Math.abs(v),6)*1.5}%)`;
-const THEME=[['Crypto majors','BTC ETH SOL XRP BNB HYPE'],['AI and cloud','PLTR CRWV NBIS ORCL MINIMAX ZHIPU ANTHROPIC OPENAI IREN'],['Semiconductors','NVDA AMD INTC TSM AVGO SOXL MRVL'],['Memory','MU SNDK SKHX SMSN DRAM WDC KIOXIA'],['Big tech','AAPL MSFT GOOGL AMZN META TSLA NFLX'],['Indices','SP500 XYZ100 USAR JP225 KR200 NIFTY EWY EWJ EWZ EWT VIX'],['Metals','GOLD SILVER COPPER PLATINUM PALLADIUM'],['Energy','CL BRENTOIL NATGAS'],['FX','EUR JPY DXY']];
+const THEME=[['Crypto majors','BTC ETH SOL XRP BNB HYPE'],['AI and cloud','PLTR CRWV NBIS ORCL MINIMAX ZHIPU ANTHROPIC OPENAI IREN'],['Semiconductors','NVDA AMD INTC TSM AVGO SOXL MRVL'],['Memory','MU SNDK SKHX SMSN DRAM WDC KIOXIA'],['Big tech','AAPL MSFT GOOGL AMZN META TSLA NFLX'],['Indices','SP500 XYZ100 JP225 KR200 NIFTY EWT'],['Metals','GOLD SILVER COPPER PLATINUM PALLADIUM'],['Energy','CL BRENTOIL NATGAS'],['FX','EUR JPY DXY']];
 let mkts=[],tspan=1;
 async function tape(){
  try{
@@ -1307,6 +1323,7 @@ async function tape(){
   lines();
  }catch(e){id('tm').textContent='Hyperliquid is unavailable from this network.'}
 }
+const IDXY=@@IDXY@@;
 const PAL=['#ff5d6c','#ffb020','#4ade80','#2ee6bd','#c58cff','#6ea8fe','#ff8fd0','#d4e157','#ff8a50','#9fa8ff','#b0bec5','#c9a27e'],CSV={};
 const nice=(lo,hi)=>{const r=(hi-lo)/4||1,m=10**Math.floor(Math.log10(r)),st=[1,2,2.5,5,10].find(x=>x*m>=r)*m,o=[];for(let v=Math.ceil(lo/st)*st;v<=hi+st/100;v+=st)o.push(v);return o};
 const sign=v=>(v>0?'+':'')+v.toFixed(2)+'%';
@@ -1321,8 +1338,13 @@ async function lines(){
   const list=mkts.filter(f).sort((a,b)=>b.vol-a.vol).slice(0,title==='Indices'?12:5);
   const res=await Promise.allSettled(list.map(m=>hl({type:'candleSnapshot',req:{coin:m.coin,interval:span>1?'1h':'15m',startTime:t0,endTime:end}})));
   return{title,l:res.map((r,i)=>r.value?.length>1?{...list[i],t:r.value.map(k=>k.t),v:r.value.map(k=>(k.c/r.value[0].o-1)*100)}:null).filter(Boolean)};
- }))).filter(p=>p.l.length);
- if(span!==tspan)return;
+ })));
+  if(span!==tspan)return;
+  // Europa & VIX: % dibanding harga terakhir sebelum periode; datar kalau pasarnya tutup
+  const snap=IDXY.map(s=>{const before=s.p.filter(q=>q[0]<t0),w=s.p.filter(q=>q[0]>=t0&&q[0]<=end),base=before.length?before.at(-1)[1]:w[0]?.[1];if(!base)return null;
+   const pts=[[t0,base],...w,[end,(w.at(-1)||[0,base])[1]]];return{n:s.n,snap:1,t:pts.map(q=>q[0]),v:pts.map(q=>(q[1]/base-1)*100),closed:!w.length}}).filter(Boolean);
+  const ip=panels.find(p=>p.title==='Indices');ip.l.push(...snap);
+  panels.splice(0,panels.length,...panels.filter(p=>p.l.length));
  panels.forEach(p=>{
   const all=p.l.flatMap(m=>m.v).concat(0),pad=(Math.max(...all)-Math.min(...all))*.08||1;
   p.lo=Math.min(...all)-pad;p.hi=Math.max(...all)+pad;
@@ -1339,7 +1361,7 @@ async function lines(){
   ${p.l.map(m=>`<path class="draw" pathLength="1" style="stroke:${m.c}" d="${d(m)}"/><circle cx="${X(m.t.at(-1))}" cy="${Y(p,m.v.at(-1))}" r="3.5" style="fill:${m.c}"/>`).join('')}
   ${p.rank.map((m,i)=>{prev=Math.min(Math.max(Y(p,m.v.at(-1)),prev+22),300-22*(p.rank.length-1-i));return`<rect x="1128" y="${prev-10}" width="110" height="20" rx="4" style="fill:${m.c};opacity:.16"/><text x="1134" y="${prev+4}" style="fill:${m.c};font-weight:600">${esc(m.n)} ${m.v.at(-1).toFixed(1)}%</text>`}).join('')}
   ${[0,.5,1].map(f=>`<text x="${f*1120}" y="322" text-anchor="${['start','middle','end'][f*2]}">${when(t0+f*(end-t0))}</text>`).join('')}<line class="cr" y1="0" y2="300" x1="-9" x2="-9"/></svg>
-  <div class="legend" id="lv${k}">${p.rank.map(m=>`<span><i style="background:${m.c}"></i>${esc(m.n)} <small>$${big(m.vol)}</small></span>`).join('')}</div></div>`}).join('');
+  <div class="legend" id="lv${k}">${p.rank.map(m=>`<span><i style="background:${m.c}"></i>${esc(m.n)} <small>${m.snap?'Yahoo, hourly'+(m.closed?' · closed':''):'$'+big(m.vol)}</small></span>`).join('')}</div></div>`}).join('');
  $('[data-x]').forEach(b=>b.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([CSV[b.dataset.x]],{type:'text/csv'}));a.download=b.dataset.x+'.csv';a.click()});
  $('[data-c]').forEach(svg=>{if(!svg.dataset.c||svg.tagName!=='svg')return;const k=+svg.dataset.c,p=panels[k],legend=id('lv'+k).innerHTML;
   svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),x=Math.max(0,Math.min(1120,(e.clientX-r.left)/r.width*1240)),t=t0+x/1120*(end-t0),cr=svg.querySelector('.cr');cr.setAttribute('x1',x);cr.setAttribute('x2',x);
