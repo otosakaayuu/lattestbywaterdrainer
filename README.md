@@ -35,4 +35,4 @@ Publisher RSS feeds (BBC, Al Jazeera, The Guardian, NYT, NPR, DW, CNBC, Federal 
 - News tone, topic notes, asset bias and market regime are simple rules, not forecasts.
 - Some sources are unofficial or rate limited and can fail. Some may be blocked on certain networks.
 - Headlines and excerpts belong to their publishers.
-- Nothing here is investment advice.
+- Nothing here is investment advice If you lose your money, go fuck yourself, it’s on you.
