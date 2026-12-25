@@ -1292,12 +1292,12 @@ function treemap(el,groups,color,label){
  id(el).innerHTML=split(groups,0,0,W,H).map(([g,x,y,w,h])=>`<div class="gh" style="${box(x,y,w,hh)}">${esc(g.name)} <b>${g.note||''}</b></div>`+split(g.items,x,y+hh,w,Math.max(h-hh,1)).map(([i,a,b,c,d])=>`<div class="tl" title="${esc(i.tip)}" style="${box(a,b,c,d)};background:${color(i)};font-size:clamp(8px,${Math.min(c,d*2)/W*14}vw,30px)">${c>38&&d>22?label(i):''}</div>`).join('')).join('');
 }
 const heatc=v=>`hsl(${v<0?8:155} ${25+Math.min(Math.abs(v),6)*7}% ${36-Math.min(Math.abs(v),6)*1.5}%)`;
-const THEME=[['Crypto majors','BTC ETH SOL XRP BNB HYPE'],['AI and cloud','PLTR CRWV NBIS ORCL MINIMAX ZHIPU ANTHROPIC OPENAI IREN'],['Semiconductors','NVDA AMD INTC TSM AVGO SOXL MRVL'],['Memory','MU SNDK SKHX SMSN DRAM WDC KIOXIA'],['Big tech','AAPL MSFT GOOGL AMZN META TSLA NFLX'],['Indices','SP500 XYZ100 JP225 KR200 EWY'],['Metals','GOLD SILVER COPPER PLATINUM PALLADIUM'],['Energy','CL BRENTOIL NATGAS'],['FX','EUR JPY DXY']];
+const THEME=[['Crypto majors','BTC ETH SOL XRP BNB HYPE'],['AI and cloud','PLTR CRWV NBIS ORCL MINIMAX ZHIPU ANTHROPIC OPENAI IREN'],['Semiconductors','NVDA AMD INTC TSM AVGO SOXL MRVL'],['Memory','MU SNDK SKHX SMSN DRAM WDC KIOXIA'],['Big tech','AAPL MSFT GOOGL AMZN META TSLA NFLX'],['Indices','SP500 XYZ100 USAR JP225 KR200 NIFTY EWY EWJ EWZ EWT VIX'],['Metals','GOLD SILVER COPPER PLATINUM PALLADIUM'],['Energy','CL BRENTOIL NATGAS'],['FX','EUR JPY DXY']];
 let mkts=[],tspan=1;
 async function tape(){
  try{
   const res=await Promise.allSettled([hl({type:'metaAndAssetCtxs'}),hl({type:'metaAndAssetCtxs',dex:'xyz'})]);
-  mkts=res.flatMap((r,d)=>!r.value?[]:r.value[0].universe.map((u,i)=>{const c=r.value[1][i],n2=u.name.replace('xyz:','');return{coin:u.name,n:n2,x:d,ch:(c.markPx/c.prevDayPx-1)*100,vol:+c.dayNtlVlm,oi:c.openInterest*c.markPx}})).filter(m=>(m.vol>1e6||(m.n==='JP225'&&m.vol>0))&&isFinite(m.ch));
+  mkts=res.flatMap((r,d)=>!r.value?[]:r.value[0].universe.map((u,i)=>{const c=r.value[1][i],n2=u.name.replace('xyz:','');return{coin:u.name,n:n2,x:d,ch:(c.markPx/c.prevDayPx-1)*100,vol:+c.dayNtlVlm,oi:c.openInterest*c.markPx}})).filter(m=>(m.vol>1e6||(m.vol>0&&THEME.find(t=>t[0]==='Indices')[1].split(' ').includes(m.n)))&&isFinite(m.ch));
   if(!mkts.length)throw 0;
   const gs={};mkts.forEach(m=>{const g=(THEME.find(t=>t[1].split(' ').includes(m.n))||[m.x?'Other stocks':'Crypto alts'])[0];(gs[g]=gs[g]||[]).push({...m,w:Math.sqrt(m.vol),tip:`${m.n} ${m.ch.toFixed(2)}% | volume $${big(m.vol)}`})});
   const groups=Object.entries(gs).map(([name,items])=>{const v=items.reduce((t,i)=>t+i.ch*i.vol,0)/items.reduce((t,i)=>t+i.vol,0);return{name,items,v,note:(v>0?'+':'')+v.toFixed(2)+'%'}});
@@ -1307,7 +1307,7 @@ async function tape(){
   lines();
  }catch(e){id('tm').textContent='Hyperliquid is unavailable from this network.'}
 }
-const PAL=['#ff5d6c','#ffb020','#4ade80','#2ee6bd','#c58cff'],CSV={};
+const PAL=['#ff5d6c','#ffb020','#4ade80','#2ee6bd','#c58cff','#6ea8fe','#ff8fd0','#d4e157','#ff8a50','#9fa8ff','#b0bec5','#c9a27e'],CSV={};
 const nice=(lo,hi)=>{const r=(hi-lo)/4||1,m=10**Math.floor(Math.log10(r)),st=[1,2,2.5,5,10].find(x=>x*m>=r)*m,o=[];for(let v=Math.ceil(lo/st)*st;v<=hi+st/100;v+=st)o.push(v);return o};
 const sign=v=>(v>0?'+':'')+v.toFixed(2)+'%';
 const when=t=>new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -1318,7 +1318,7 @@ async function lines(){
  const sets={Stocks:m=>m.x&&['AAPL','GOOGL','MSFT','NVDA','AMZN'].includes(m.n),Indices:m=>m.x&&names('Indices').includes(m.n),Commodities:m=>m.x&&[...names('Metals'),...names('Energy')].includes(m.n),Crypto:m=>!m.x};
  const end=Date.now(),span=tspan,t0=end-span*864e5;
  const panels=(await Promise.all(Object.entries(sets).map(async([title,f])=>{
-  const list=mkts.filter(f).sort((a,b)=>b.vol-a.vol).slice(0,5);
+  const list=mkts.filter(f).sort((a,b)=>b.vol-a.vol).slice(0,title==='Indices'?12:5);
   const res=await Promise.allSettled(list.map(m=>hl({type:'candleSnapshot',req:{coin:m.coin,interval:span>1?'1h':'15m',startTime:t0,endTime:end}})));
   return{title,l:res.map((r,i)=>r.value?.length>1?{...list[i],t:r.value.map(k=>k.t),v:r.value.map(k=>(k.c/r.value[0].o-1)*100)}:null).filter(Boolean)};
  }))).filter(p=>p.l.length);
@@ -1337,7 +1337,7 @@ async function lines(){
   ${nice(p.lo,p.hi).map(v=>`<line class="${Math.abs(v)<1e-9?'zero':'gl'}" x1="0" x2="1120" y1="${Y(p,v)}" y2="${Y(p,v)}"/><text x="4" y="${Y(p,v)-4}">${+v.toFixed(2)}%</text>`).join('')}
   <path d="${d(lead)}L${X(lead.t.at(-1))} 300L${X(lead.t[0])} 300Z" style="fill:url(#lg${k});stroke:none"/>
   ${p.l.map(m=>`<path class="draw" pathLength="1" style="stroke:${m.c}" d="${d(m)}"/><circle cx="${X(m.t.at(-1))}" cy="${Y(p,m.v.at(-1))}" r="3.5" style="fill:${m.c}"/>`).join('')}
-  ${p.rank.map(m=>{prev=Math.max(Y(p,m.v.at(-1)),prev+22);return`<rect x="1128" y="${prev-10}" width="110" height="20" rx="4" style="fill:${m.c};opacity:.16"/><text x="1134" y="${prev+4}" style="fill:${m.c};font-weight:600">${esc(m.n)} ${m.v.at(-1).toFixed(1)}%</text>`}).join('')}
+  ${p.rank.map((m,i)=>{prev=Math.min(Math.max(Y(p,m.v.at(-1)),prev+22),300-22*(p.rank.length-1-i));return`<rect x="1128" y="${prev-10}" width="110" height="20" rx="4" style="fill:${m.c};opacity:.16"/><text x="1134" y="${prev+4}" style="fill:${m.c};font-weight:600">${esc(m.n)} ${m.v.at(-1).toFixed(1)}%</text>`}).join('')}
   ${[0,.5,1].map(f=>`<text x="${f*1120}" y="322" text-anchor="${['start','middle','end'][f*2]}">${when(t0+f*(end-t0))}</text>`).join('')}<line class="cr" y1="0" y2="300" x1="-9" x2="-9"/></svg>
   <div class="legend" id="lv${k}">${p.rank.map(m=>`<span><i style="background:${m.c}"></i>${esc(m.n)} <small>$${big(m.vol)}</small></span>`).join('')}</div></div>`}).join('');
  $('[data-x]').forEach(b=>b.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([CSV[b.dataset.x]],{type:'text/csv'}));a.download=b.dataset.x+'.csv';a.click()});
