@@ -707,10 +707,13 @@ def venue_volumes():
     out = {"vs": [], "vd": []}
     try:
         btc = get("simple/price?ids=bitcoin&vs_currencies=usd")["bitcoin"]["usd"]
-        for key, path in (("vs", "exchanges?per_page=20"), ("vd", "derivatives/exchanges?order=trade_volume_24h_btc_desc&per_page=20")):
+        for key, path in (("vs", "exchanges?per_page=20"), ("vd", "derivatives/exchanges?order=trade_volume_24h_btc_desc&per_page=100")):
             out[key] = [{"n": x["name"], "w": float(x.get("trade_volume_24h_btc") or 0) * btc} for x in get(path) or []]
     except Exception as ex:
         print("volume:", ex, file=sys.stderr)
+    perp = re.compile(r"^(hyperliquid|lighter|aster|variational|edgex|grvt|extended|pacifica|apex|paradex)\b", re.I)
+    out["vp"] = [x for x in out["vd"] if perp.match(x["n"]) and x["w"] > 0]
+    out["vd"] = [x for x in out["vd"] if not perp.match(x["n"])][:20]
     return json.dumps(out).replace("<", "\\u003c")
 
 def liquidations():
@@ -999,7 +1002,7 @@ html{font-size:13.5px} body{font-size:13px}
 <div data-mk="pred"><div class="tiles" id="pstat"></div><h3>Biggest moves</h3><div class="moves" id="moves"></div><div class="row" id="ps"></div><div class="pboard" id="pm"></div><small>Kalshi (K) and Polymarket (P) combined. Each card lists the most traded markets in that category. Snapshot from the last site update.</small><div class="box scroll"><h3>Most traded</h3><table id="ptop"></table></div></div>
 <div data-mk="scr"><div class="tiles" id="tiles"></div><div class="box" id="big"></div>
 <input id="sq" type="search" placeholder="Search the screener" aria-label="Search the screener"><div class="row" id="cls"></div><div class="box scroll"><table class="scr" id="scr"></table></div>
-<h2>24h volume by venue</h2><div class="grid vols"><div class="box"><h3>CEX spot</h3><div class="tm vt" id="vs"></div></div><div class="box"><h3>CEX derivatives</h3><div class="tm vt" id="vd"></div></div><div class="box wide"><h3>DEX</h3><div class="tm vt" id="vx"></div></div></div>
+<h2>24h volume by venue</h2><div class="grid vols"><div class="box"><h3>CEX spot</h3><div class="tm vt" id="vs"></div></div><div class="box"><h3>CEX derivatives</h3><div class="tm vt" id="vd"></div></div><div class="box wide"><h3>Perp DEX</h3><small>24h volume reported to CoinGecko, updated hourly</small><div class="tm vt" id="vp"></div></div><div class="box wide"><h3>Spot DEX</h3><small>24h volume from DefiLlama</small><div class="tm vt" id="vx"></div></div></div>
 <h2>Crypto venues (live)</h2><div class="grid"><div class="box"><h3>Price across exchanges</h3><div id="cex"></div></div><div class="box"><h3>Hyperliquid perpetuals</h3><div id="hl"></div></div></div></div></div>
 <div data-page="macro"><div class="row seg" id="mt"><button data-j="bias">Asset bias</button><button data-j="brief">US macro brief</button><button data-j="curve">Yield curve</button><button data-j="btc">BTC vs M2</button><button data-j="ind">Indicators</button></div><div data-mc="bias"><h2>Where assets lean after the latest FRED data</h2>
 <div class="tiles" id="msum"></div><div class="box"><h3>Ranking: strongest to weakest</h3><div id="rank"></div></div><div class="mwrap"><div id="flow"></div><div class="box" id="why"></div></div>
@@ -1482,9 +1485,9 @@ function liqs(){
 }
 const VOL=@@VOL@@;
 async function volumes(){
- vmap('vs',VOL.vs);vmap('vd',VOL.vd);
+ vmap('vs',VOL.vs);vmap('vd',VOL.vd);if(VOL.vp.length)vmap('vp',VOL.vp);else id('vp').textContent='Perp DEX data is unavailable in this update.';
  const [d,h]=await Promise.allSettled([J('https://api.llama.fi/overview/dexs?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true'),hl({type:'metaAndAssetCtxs'})]);
- const l=(d.value?.protocols||[]).map(p=>({n:p.name,w:p.total24h}));if(h.value)l.push({n:'Hyperliquid perps',w:h.value[1].reduce((t,c)=>t+ +c.dayNtlVlm,0)});vmap('vx',l);
+ const l=(d.value?.protocols||[]).map(p=>({n:p.name,w:p.total24h}));vmap('vx',l);
 }
 
 const rnd=k=>{const x=Math.sin(k*99.7)*1e4;return x-Math.floor(x)};
