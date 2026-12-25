@@ -919,6 +919,11 @@ h3,.box h2{font-family:'IBM Plex Sans',sans-serif;letter-spacing:-.01em} .box{ba
 .hb-bar{display:flex;height:18px;border-radius:9px;overflow:hidden;background:var(--l);margin:.5rem 0} .hb-bar i{animation:grow 1.2s ease backwards}
 .hb-an{padding-left:1.1rem;line-height:1.55} .hb-an li{margin:.35rem 0} .hb-in{animation:hbin .6s ease backwards} @keyframes hbin{from{opacity:0;transform:translateY(10px)}}
 .hb-svg{width:100%;height:auto;display:block;overflow:visible} .hb-col{stroke:none;fill:#ff7a3d;transform-box:fill-box;transform-origin:bottom;animation:hbup .7s ease backwards} .hb-col:hover{fill:#ffd08a} @keyframes hbup{from{transform:scaleY(0)}}
+.hb-wrap{position:relative;cursor:crosshair;touch-action:pan-y;user-select:none} .hb-col.on{fill:#ffd08a}
+.hb-x,.hb-sel{position:absolute;top:0;bottom:0;width:1px;background:currentColor;opacity:.5;pointer-events:none} .hb-sel{background:#2ee6bd;opacity:.18}
+.hb-pt{position:absolute;width:10px;height:10px;margin:-5px;border-radius:50%;background:#2ee6bd;border:2px solid var(--card);pointer-events:none}
+.hb-tip{position:absolute;top:6px;display:grid;gap:2px;white-space:nowrap;background:var(--card);border:1px solid var(--l);border-radius:8px;padding:.5rem .7rem;font-size:.8rem;pointer-events:none;z-index:5}
+.hb-wrap [hidden]{display:none}
 .hb-px,.hb-cum{fill:none;stroke:#2ee6bd;stroke-width:2;pointer-events:none} .hb-cum{stroke:#ff7a3d;stroke-width:2.5} .hb-area{fill:#ff7a3d22;stroke:none}
 tr.hb-new td{animation:hbflash 2.5s ease} @keyframes hbflash{from{background:#ff7a3d88}}
 /* v2 */
@@ -1412,7 +1417,7 @@ function preds(){
 let mk='tape';
 function mtab(k){mk=k;$('[data-mk]').forEach(p=>p.hidden=p.dataset.mk!==k);$('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k))}
 const AF='0xfefefefefefefefefefefefefefefefefefefefe';
-let hbOn,hbD=[],hbR=90,hbU='HYPE',hbS={},hbSeen=new Set();
+let hbZ=null,hbOn,hbD=[],hbR=90,hbU='HYPE',hbS={},hbSeen=new Set();
 function hbCount(el,to,f){const from=el._v||0,t0=performance.now();el._v=to;
  const step=t=>{const k=Math.min((t-t0)/1200,1);el.textContent=f(from+(to-from)*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step);setTimeout(()=>el.textContent=f(to),1300)}
 async function hbLive(){
@@ -1461,16 +1466,34 @@ function hbStats(){
 function hbDraw(){
  id('hbr').innerHTML=[[30,'30D'],[90,'3M'],[180,'6M'],[365,'1Y'],[0,'All']].map(([v,t])=>`<button data-hr="${v}" aria-pressed="${v===hbR}">${t}</button>`).join('');
  id('hbu').innerHTML=['HYPE','USD'].map(v=>`<button data-hu="${v}" aria-pressed="${v===hbU}">${v}</button>`).join('');
- $('[data-hr]').forEach(b=>b.onclick=()=>{hbR=+b.dataset.hr;hbDraw()});$('[data-hu]').forEach(b=>b.onclick=()=>{hbU=b.dataset.hu;hbDraw()});
- const k=hbU==='USD'?'usd':'hype',a=(hbR?hbD.slice(-hbR):hbD).filter(x=>x[k]!=null),W=1000,H=280;
+ $('[data-hr]').forEach(b=>b.onclick=()=>{hbR=+b.dataset.hr;hbZ=null;hbDraw()});$('[data-hu]').forEach(b=>b.onclick=()=>{hbU=b.dataset.hu;hbDraw()});
+ const k=hbU==='USD'?'usd':'hype',a=(hbR?hbD.slice(-hbR):hbD).filter(x=>x[k]!=null&&(!hbZ||x.k>=hbZ[0]&&x.k<=hbZ[1])),W=1000,H=280;
  if(!a.length){id('hbch').textContent='No price data for HYPE estimates. Switch to USD.';id('hbcum').textContent='';return}
  const mx=Math.max(...a.map(x=>x[k]))||1,bw=W/a.length,ps=a.map(x=>x.px).filter(Boolean),lo=Math.min(...ps),rg=Math.max(...ps)-lo||1;
  const line=a.map((x,i)=>x.px?`${(i+.5)*bw},${H-10-(x.px-lo)/rg*(H-30)}`:'').join(' ');
  const unit=v=>hbU==='USD'?'$'+big(v):big(v)+' HYPE';
- id('hbch').innerHTML=`<svg viewBox="0 0 ${W} ${H}" class="hb-svg">${a.map((x,i)=>`<rect class="hb-col" style="animation-delay:${i/a.length*600}ms" x="${i*bw+bw*.12}" y="${H-x[k]/mx*(H-20)}" width="${bw*.76}" height="${x[k]/mx*(H-20)}"><title>${x.k} · ${unit(x[k])}${x.px?' · HYPE $'+n(x.px):''}</title></rect>`).join('')}${ps.length?`<polyline class="hb-px draw" pathLength="1" points="${line}"/>`:''}</svg><div class="stats2"><span><b style="color:#ff7a3d">■</b> Daily burn (peak ${unit(mx)})</span><span><b style="color:#2ee6bd">—</b> HYPE price</span><span>${a[0].k} → ${a[a.length-1].k}</span></div>`;
+ id('hbch').innerHTML=`<svg viewBox="0 0 ${W} ${H}" class="hb-svg">${a.map((x,i)=>`<rect class="hb-col" style="animation-delay:${i/a.length*600}ms" x="${i*bw+bw*.12}" y="${H-x[k]/mx*(H-20)}" width="${bw*.76}" height="${x[k]/mx*(H-20)}"></rect>`).join('')}${ps.length?`<polyline class="hb-px draw" pathLength="1" points="${line}"/>`:''}</svg><div class="stats2"><span><b style="color:#ff7a3d">■</b> Daily burn (peak ${unit(mx)})</span><span><b style="color:#2ee6bd">—</b> HYPE price</span><span>${a[0].k} → ${a[a.length-1].k}</span></div>`;
  let t=0;const cu=a.map(x=>t+=x[k]),pts=cu.map((v,i)=>`${(i+.5)*bw},${160-v/t*150}`).join(' ');
  id('hbcum').innerHTML=`<svg viewBox="0 0 ${W} 160" class="hb-svg"><polygon class="hb-area" points="${bw/2},160 ${pts} ${W-bw/2},160"/><polyline class="hb-cum draw" pathLength="1" points="${pts}"/></svg><div class="stats2"><span>Total in this window: ${unit(t)}</span></div>`;
- id('hbsub').textContent=`${a.length} days · hover a bar for details`;
+ id('hbsub').innerHTML=`${a.length} days · hover for details, drag to zoom`+(hbZ?' · <button id="hbreset">Reset zoom</button>':'');
+ if(hbZ)id('hbreset').onclick=()=>{hbZ=null;hbDraw()};
+ const cols=[...id('hbch').querySelectorAll('.hb-col')];
+ const tip=i=>{const x=a[i];return `<b>${x.k}</b><span>Burn ${x.hype!=null?'≈ '+big(x.hype)+' HYPE':'–'}</span><span>Value $${big(x.usd)}</span><span>Price ${x.px?'$'+n(x.px):'–'}</span><span>Running total ${unit(cu[i])}</span>`};
+ const boxes=['hbch','hbcum'].map(c=>{const svg=id(c).querySelector('svg'),w=document.createElement('div');w.className='hb-wrap';svg.before(w);w.append(svg);w.insertAdjacentHTML('beforeend','<i class="hb-sel" hidden></i><i class="hb-x" hidden></i><i class="hb-pt" hidden></i><div class="hb-tip" hidden></div>');return w});
+ let on,from=null;
+ const at=(w,e)=>{const r=w.getBoundingClientRect();return Math.max(0,Math.min(a.length-1,Math.floor((e.clientX-r.left)/r.width*a.length)))};
+ const hide=()=>{boxes.forEach(w=>[...w.children].slice(1).forEach(e=>e.hidden=true));if(on)on.classList.remove('on')};
+ boxes.forEach((w,j)=>{const move=e=>{const i=at(w,e),f=(i+.5)/a.length;hide();on=cols[i];if(on)on.classList.add('on');
+   boxes.forEach((b,m)=>{const [,sel,line,pt,box]=b.children,y=m?(160-cu[i]/t*150)/160:a[i].px?(H-10-(a[i].px-lo)/rg*(H-30))/H:null;
+    line.hidden=false;line.style.left=f*100+'%';
+    pt.hidden=y==null;if(y!=null){pt.style.left=f*100+'%';pt.style.top=y*100+'%'}
+    if(from!=null){sel.hidden=false;sel.style.left=Math.min(from,i)/a.length*100+'%';sel.style.width=(Math.abs(i-from)+1)/a.length*100+'%'}
+    if(m===j){box.hidden=false;box.innerHTML=tip(i);const px=f*b.clientWidth,q=box.offsetWidth;box.style.left=Math.max(0,px+12+q>b.clientWidth?px-q-12:px+12)+'px'}})};
+  w.onpointermove=move;
+  w.onpointerdown=e=>{from=at(w,e);w.setPointerCapture(e.pointerId);move(e)};
+  w.onpointerup=e=>{const i=at(w,e),s=from;from=null;if(s!=null&&Math.abs(i-s)>2){hbZ=[a[Math.min(i,s)].k,a[Math.max(i,s)].k];hbDraw()}else move(e)};
+  w.onpointercancel=()=>{from=null;hide()};
+  w.onpointerleave=e=>{if(e.pointerType==='mouse'&&from==null)hide()}});
 }
 function burn(){
  if(!hbOn){hbOn=1;setInterval(()=>{if(mk==='burn'&&location.hash==='#market'&&!document.hidden)hbLive()},30000)}
