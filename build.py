@@ -132,6 +132,24 @@ add("Makro", "Silver:SI=F,Copper:HG=F,Natural gas:NG=F,WTI crude:CL=F,GBP/USD:GB
 add("Kripto", "XRP:XRP-USD,BNB:BNB-USD,Dogecoin:DOGE-USD,Cardano:ADA-USD,Avalanche:AVAX-USD,Chainlink:LINK-USD")
 add("Bitcoin ETFs", "IBIT:IBIT,FBTC:FBTC,GBTC:GBTC,ARKB:ARKB,BITB:BITB")
 
+add("Kripto", "TRON:TRX-USD,Litecoin:LTC-USD,Bitcoin Cash:BCH-USD,Polkadot:DOT-USD,Cosmos:ATOM-USD,Stellar:XLM-USD,Zcash:ZEC-USD,Hedera:HBAR-USD,Ethereum Classic:ETC-USD,Filecoin:FIL-USD,NEAR:NEAR-USD,Aave:AAVE-USD")
+add("Saham teknologi", "ServiceNow:NOW,Palo Alto:PANW,Lam Research:LRCX,KLA:KLAC,Marvell:MRVL,CoreWeave:CRWV,Nebius:NBIS,SanDisk:SNDK,Western Digital:WDC,Seagate:STX,Cloudflare:NET,Datadog:DDOG,Airbnb:ABNB,Spotify:SPOT,Alibaba:BABA")
+add("Other stocks", "Morgan Stanley:MS,Wells Fargo:WFC,Citigroup:C,American Express:AXP,PayPal:PYPL,SoFi:SOFI,Home Depot:HD,Nike:NKE,Starbucks:SBUX,PepsiCo:PEP,Procter & Gamble:PG,Merck:MRK,AbbVie:ABBV,GE Aerospace:GE,RTX:RTX,Ford:F,GM:GM,Toyota:TM,Circle:CRCL,CleanSpark:CLSK")
+
+def hyperliquid_daily():
+    for coin in ("HYPE", "SUI", "UNI", "APT", "ARB", "TAO"):
+        try:
+            now = int(time.time() * 1000)
+            r = requests.post("https://api.hyperliquid.xyz/info", timeout=20, json={"type": "candleSnapshot", "req": {"coin": coin, "interval": "1d", "startTime": now - 366 * 86400000, "endTime": now}})
+            r.raise_for_status()
+            p = [float(k["c"]) for k in r.json()]
+            if len(p) > 22:
+                MARKET[coin] = (p[-1], (p[-1]/p[-2]-1)*100, (p[-1]/p[-22]-1)*100, p)
+                if (coin, coin) not in GROUPS["Kripto"]:
+                    GROUPS["Kripto"].insert(3 if coin == "HYPE" else len(GROUPS["Kripto"]), (coin, coin))
+        except Exception as ex:
+            print("hl", coin, ex, file=sys.stderr)
+
 def load_market():
     for name, sym in [x for g in GROUPS.values() for x in g] + [("QQQ", "QQQ")]:
         try:
@@ -146,6 +164,8 @@ def load_market():
                 MARKET[name] = (p[-1], (p[-1]/p[-2]-1)*100, (p[-1]/p[-22]-1)*100, p)
         except Exception as ex:
             print(name, ex, file=sys.stderr)
+
+    hyperliquid_daily()
 
 def indices():
     return [[t, MARKET[n][0], MARKET[n][1], MARKET[n][3][-48:]] for n, t in (("S&P 500","S&P 500"), ("QQQ","QQQ"), ("Emas","Gold"), ("Minyak Brent","Brent oil")) if n in MARKET]
@@ -1033,6 +1053,7 @@ html{font-size:13.5px} body{font-size:13px}
 .radar.mz{display:grid!important;columns:auto!important;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:1rem;align-items:stretch} .mzc{display:flex;flex-direction:column;gap:1rem;min-width:0} .mzc>.box{display:block!important;margin:0!important;width:auto!important}
 .ax1{border-top:1px solid var(--l);padding:.5rem 0} .ax1 summary{color:var(--fg);font-size:13px} .ax1 p{font-size:12px;margin:.4rem 0} .ax1 a{color:var(--a);font-size:12px} .axf{margin:.4rem 0} .axs{margin:.6rem 0 0}
 .axb{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr) 3rem;gap:.6rem;align-items:center;width:100%;border:0;border-radius:6px;text-align:left;padding:.3rem .4rem;white-space:normal} .axb[aria-pressed=true]{background:var(--l);color:var(--fg)} .axb i{height:8px;background:var(--l);border-radius:9px;overflow:hidden} .axb em{display:block;height:100%;background:linear-gradient(90deg,#a78bfa,#2ee6bd);animation:grow .9s ease backwards} .axb b{text-align:right} .axc{display:inline-block;border:1px solid var(--l);border-radius:2rem;padding:0 .6rem;margin:0 .3rem .3rem 0;font-size:11px}
+.lqrow em{background:#a81d31!important} .lqrow s{background:#f23645!important}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button><button data-v="radar">Radar</button></div></nav>
@@ -1304,16 +1325,17 @@ function bm(){
  if(!BM){id('bm').textContent='BTC and M2 data is unavailable.';return}
  const M=Object.fromEntries(BM.m2),full=Object.keys(BM.btc).sort().map(k=>({k,b:BM.btc[k],m:M[k]})).filter(x=>x.m);
  if(full.length<14){id('bm').textContent='Not enough overlapping data.';return}
- const gr=full.map((x,i)=>i<12?null:{b:(x.b/full[i-12].b-1)*100,m:(x.m/full[i-12].m-1)*100}),r=bmy?full.slice(-bmy*12):full,o=full.length-r.length,n0=r.length-1,X=i=>80+i/n0*1240;
+ const gr=full.map((x,i)=>i<12?null:{b:(x.b/full[i-12].b-1)*100,m:(x.m/full[i-12].m-1)*100}),r=bmy?full.slice(-bmy*12):full,o=full.length-r.length,n0=r.length-1,X=i=>80+i/n0*1180;
  const panel=(vals,top,h,color,fmt,title)=>{const ok=vals.filter(v=>v!=null),lo=Math.min(...ok),sp=Math.max(...ok)-lo||1,Y=v=>top+h-(v-lo)/sp*h,first=vals.findIndex(v=>v!=null),d=vals.map((v,i)=>v==null?'':`${i===first?'M':'L'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
   return `<text x="80" y="${top-10}" style="fill:${color};font-weight:700">${title}</text>${[0,.5,1].map(t=>`<line class="gl" x1="80" x2="1320" y1="${top+h-t*h}" y2="${top+h-t*h}"/><text x="6" y="${top+h-t*h+4}">${fmt(lo+t*sp)}</text>`).join('')}<path d="${d}L${X(n0)} ${top+h}L${X(Math.max(first,0))} ${top+h}Z" style="fill:${color};opacity:.12;stroke:none"/><path class="draw" pathLength="1" d="${d}" style="stroke:${color};stroke-width:2.5"/>`};
  const g=full.slice(12).map((x,i)=>[gr[i+12].b,gr[i+12].m]),a=avg(g.map(v=>v[0])),c=avg(g.map(v=>v[1])),corr=g.reduce((t,v)=>t+(v[0]-a)*(v[1]-c),0)/(Math.sqrt(g.reduce((t,v)=>t+(v[0]-a)**2,0)*g.reduce((t,v)=>t+(v[1]-c)**2,0))||1),last=full.at(-1),lg=gr.at(-1);
  id('bm').innerHTML=`<div class="kpis"><div><small>Bitcoin</small><b>$${n(last.b,0)}</b>${pc(lg.b)} year on year</div><div><small>US M2</small><b>$${last.m.toFixed(2)}T</b>${pc(lg.m)} year on year</div><div><small>Correlation of yearly growth</small><b>${corr.toFixed(2)}</b>${Math.abs(corr)<.3?'Weak link':corr>0?'Moves together':'Moves opposite'}</div></div>
  <div class="row">${[[3,'3Y'],[5,'5Y'],[0,'All']].map(([v,l])=>`<button data-y="${v}" aria-pressed="${v===bmy}">${l}</button>`).join('')}</div>
- <svg class="ln" id="bms" viewBox="0 0 1340 540">${panel(r.map(x=>Math.log(x.b)),30,210,'#ff9f1c',v=>'$'+big(Math.exp(v)),'Bitcoin (log scale)')}${panel(r.map(x=>x.m),290,100,'#34d399',v=>'$'+v.toFixed(1)+'T','US M2 money supply')}${panel(r.map((x,i)=>gr[i+o]?.m??null),430,80,'#2ee6bd',v=>v.toFixed(0)+'%','M2 growth, year on year')}${[0,.25,.5,.75,1].map(f=>`<text x="${80+f*1240}" y="532" text-anchor="middle">${r[Math.round(f*n0)].k}</text>`).join('')}<line class="cr" y1="20" y2="510" x1="-9" x2="-9"/></svg>
+ <svg class="ln" id="bms" viewBox="0 0 1340 470">${(()=>{const B=r.map(x=>Math.log(x.b)),M2=r.map(x=>x.m),G2=r.map((x,i)=>gr[i+o]?.m??null),sc=(v,top,h)=>{const ok=v.filter(z=>z!=null),lo=Math.min(...ok),sp=Math.max(...ok)-lo||1;return{Y:z=>top+h-(z-lo)/sp*h,at:t=>lo+t*sp}},b=sc(B,35,300),m=sc(M2,35,300),ok=G2.filter(z=>z!=null),gm=Math.max(1,...ok.map(Math.abs)),d=(v,a)=>v.map((z,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${a.Y(z).toFixed(1)}`).join(''),bw=Math.max(1,1240/r.length-1.5);
+  return `<text x="80" y="18" style="fill:#ff9f1c;font-weight:700">● Bitcoin, log scale (left)</text><text x="330" y="18" style="fill:#60a5fa;font-weight:700">● US M2 (right)</text>${[0,.25,.5,.75,1].map(t=>`<line class="gl" x1="80" x2="1260" y1="${335-t*300}" y2="${335-t*300}"/><text x="6" y="${339-t*300}" style="fill:#ff9f1c">$${big(Math.exp(b.at(t)))}</text><text x="1270" y="${339-t*300}" style="fill:#60a5fa">$${m.at(t).toFixed(1)}T</text>`).join('')}<path d="${d(M2,m)}L${X(n0)} 335L80 335Z" style="fill:#60a5fa1f;stroke:none"/><path d="${d(M2,m)}" style="stroke:#60a5fa;stroke-width:2.2"/><path class="draw" pathLength="1" d="${d(B,b)}" style="stroke:#ff9f1c;stroke-width:2.8"/><text x="80" y="368" style="font-weight:700">M2 growth, year on year</text><line class="zero" x1="80" x2="1260" y1="408" y2="408"/><text x="6" y="380">+${gm.toFixed(0)}%</text><text x="6" y="444">−${gm.toFixed(0)}%</text>${G2.map((z,i)=>z==null?'':`<rect x="${X(i)-bw/2}" y="${z>0?408-z/gm*32:408}" width="${bw}" height="${Math.abs(z)/gm*32}" style="fill:${z<0?'#f0616d':'#2ee6bd'}"/>`).join('')}`})()}${[0,.25,.5,.75,1].map(f=>`<text x="${80+f*1180}" y="464" text-anchor="middle">${r[Math.round(f*n0)].k}</text>`).join('')}<line class="cr" y1="28" y2="445" x1="-9" x2="-9"/></svg>
  <p id="bmr">Click or hover the chart to read one month. Correlation is not proof of cause.</p>`;
  $('[data-y]').forEach(b=>b.onclick=()=>{bmy=+b.dataset.y;bm()});
- hover(id('bms'),r.length,80,1320,i=>id('bmr').innerHTML=`<b>${r[i].k}</b> · BTC $${n(r[i].b,0)} · M2 $${r[i].m.toFixed(2)}T${gr[i+o]?` · M2 growth ${gr[i+o].m.toFixed(1)}%`:''}`);
+ hover(id('bms'),r.length,80,1260,i=>id('bmr').innerHTML=`<b>${r[i].k}</b> · BTC $${n(r[i].b,0)} · M2 $${r[i].m.toFixed(2)}T${gr[i+o]?` · M2 growth ${gr[i+o].m.toFixed(1)}%`:''}`);
  id('bms').onclick=id('bms').onpointermove;
 }
 function fredview(){
@@ -1714,14 +1736,14 @@ function liqs(){
  id('lqv').innerHTML=['Exchange','Coin'].map((t,i)=>`<button data-lb="${i}" aria-pressed="${i===lqby}">${t}</button>`).join('');
  const g={};let L=0,S=0;LIQ.rows.filter(r=>r[2]>=LIQ.at-lqh*3600-3599).forEach(r=>{const k=r[lqby],o=g[k]=g[k]||{n:k,w:0,s:0};o.w+=r[3]+r[4];o.s+=r[4];L+=r[3];S+=r[4]});
  const l=Object.values(g).filter(x=>x.w>0).sort((a,b)=>b.w-a.w);
- const el=id('lqm'),EW=el.clientWidth||1200,EH=el.clientHeight||600,clr=p=>p>=.5?'#f23645':'#22ab94',side=p=>`${p>=.5?'Short':'Long'} ${(Math.max(p,1-p)*100).toFixed(1)}%`;
+ const el=id('lqm'),EW=el.clientWidth||1200,EH=el.clientHeight||600,clr=p=>p>=.5?'#f23645':'#a81d31',side=p=>`${p>=.5?'Short':'Long'} ${(Math.max(p,1-p)*100).toFixed(1)}%`;
  el.innerHTML=split(l.map(x=>({...x,v:x.w,w:Math.pow(x.w,.42)})),0,0,W,H).map(([i,x,y,w,h])=>{const p=i.s/i.v,pw=w/W*EW,ph=h/H*EH,f=Math.max(11,Math.min(pw/(Math.max(i.n.length,5)*.72),ph/4.6,38));
   return`<div class="tl lqt fade" title="${esc(i.n)} $${big(i.v)} · ${side(p)}" style="${box(x,y,w,h)};background:${clr(p)};font-size:${f}px"><b>${esc(i.n)}</b>${ph>f*3?`<span>$${big(i.v)}</span>`:''}${ph>f*4.2?`<small>${side(p)}</small>`:''}</div>`}).join('');
  const top=l.length?l[0].w:1;
  id('lql').innerHTML=l.map((x,n)=>{const p=x.s/x.w;return`<div class="lqrow"><u>${n+1}</u><b>${esc(x.n)}</b><i style="--w:${Math.max(x.w/top*100,2)}%"><em style="width:${(1-p)*100}%"></em><s style="width:${p*100}%"></s></i><strong>$${big(x.w)}</strong><span class="${p>=.5?'down':'up'}">${side(p)}</span></div>`}).join('');
  const k=(a,b)=>`<div><small>${a}</small><b>${b}</b></div>`;
  id('lqk').innerHTML=k('Total','$'+big(L+S))+k('Longs liquidated',`<span class="down">$${big(L)}</span>`)+k('Shorts liquidated',`<span class="up">$${big(S)}</span>`);
- id('lqs').innerHTML=`Snapshot ${new Date(LIQ.at*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})} WIB · 10 major coins · Red: shorts dominate, green: longs · Data by <a href="https://coinalyze.net" target="_blank" rel="noopener">Coinalyze</a>`;
+ id('lqs').innerHTML=`Snapshot ${new Date(LIQ.at*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})} WIB · 10 major coins · Bright red: shorts dominate, dark red: longs dominate · Data by <a href="https://coinalyze.net" target="_blank" rel="noopener">Coinalyze</a>`;
  $('[data-lh]').forEach(b=>b.onclick=()=>{lqh=+b.dataset.lh;liqs()});$('[data-lb]').forEach(b=>b.onclick=()=>{lqby=+b.dataset.lb;liqs()});
 }
 const VOL=@@VOL@@;
