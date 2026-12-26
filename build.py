@@ -766,6 +766,25 @@ def idx_snap():
             print(f"index {name}: {ex}", file=sys.stderr)
     return json.dumps(out)
 
+def arxiv():
+    """Paper AI terbaru dari arXiv (snapshot tiap build)."""
+    try:
+        r = requests.get("https://export.arxiv.org/api/query", timeout=45, headers={"User-Agent": "ai-news-reader/1.0"},
+                         params={"search_query": "cat:cs.AI OR cat:cs.CL OR cat:cs.LG OR cat:cs.CV", "sortBy": "submittedDate", "sortOrder": "descending", "max_results": 150})
+        r.raise_for_status()
+        out = []
+        for e in feedparser.parse(r.content).entries:
+            names = [x.get("name", "") for x in e.get("authors", [])]
+            text = clean(e.get("summary", ""))
+            out.append({"t": clean(e.get("title", "")), "u": e.get("link", ""), "d": e.get("published", "")[:10],
+                        "c": (e.get("arxiv_primary_category") or {}).get("term", ""),
+                        "a": ", ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else ""),
+                        "s": text if len(text) <= 600 else text[:600].rsplit(" ", 1)[0] + "…"})
+        return json.dumps(out).replace("<", "\\u003c")
+    except Exception as ex:
+        print("arxiv:", ex, file=sys.stderr)
+        return "[]"
+
 def render(data, failed):
     load_market()
     load_macro()
@@ -790,7 +809,7 @@ def render(data, failed):
     chips = "".join(f'<button data-c="{E(c)}">{E(c)}</button>' for c in data)
     run = "".join(f'<section data-cat="{E(c)}"><h2>{E(c)}</h2>' + "".join(story(i) for i in v[:200]) + "</section>" for c, v in data.items() if v)
     o = odds()
-    parts = {"IDXY": idx_snap(), "BRIEF": brief, "BFCH": bfch, "DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
+    parts = {"ARXIV": arxiv(), "IDXY": idx_snap(), "BRIEF": brief, "BFCH": bfch, "DATE": f"{datetime.now(WIB):%d/%m/%Y, %H:%M} WIB" + (f". Unavailable: {', '.join(failed)}" if failed else ""),
         "TREND": trend, "STORIES": timelines(groups), "PLACES": places(items), "ETF": json.dumps(ETF), "SHORT": short, "FULL": full, "GROUPS": json.dumps({g: [n for n, _ in l] for g, l in GROUPS.items()}), "SERIES": json.dumps({n: [round(x, 4) for x in v[3]] for n, v in MARKET.items()}), "FRED": json.dumps(MACRO), "CURVE": json.dumps(CURVE), "BM": btc_m2(), "CMP": compare(), "SOURCES": sources(), "TRUMP": trump_html(), "AINEWS": ai_news(data), "VOL": venue_volumes(), "LIQ": liquidations(), **dict(zip(("RISKDESK", "PEDESK"), desks(data))), "PRED": predictions(), "MOVES": json.dumps({n: round(v[2], 2) for n, v in MARKET.items()}), "PULSE": pulse(data), "IDX": json.dumps(indices()), "COVER": cover, "LEADH": a(lead[0]), "LEADP": E(lead[0][4]), "LEADS": src(lead[0]),
         "COUNT": f"{len(lead)} articles from {len({i[1] for i in lead})} sources", "OLDER": older,
         "TOP": "".join(f"<div>{src(g[0])}{a(g[0])}</div>" for g in top), "WIRES": wires, "CHIPS": chips, "RUN": run,
@@ -1011,6 +1030,9 @@ html{font-size:13.5px} body{font-size:13px}
 .prk{display:grid;grid-template-columns:1.6rem minmax(0,11rem) minmax(0,1fr) 3rem;gap:.6rem;align-items:center;padding:.3rem .2rem;border-radius:6px;animation:rise .5s ease backwards} .prk:hover{background:var(--l);color:var(--fg)} .prk u{text-decoration:none;color:var(--dim)} .prk span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600} .prk small{display:block} .prk i{height:9px;background:var(--l);border-radius:9px;overflow:hidden} .prk em{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#34d399,#2ee6bd);animation:grow .9s ease backwards} .prk b{text-align:right}
 .pplot circle{fill:var(--a);fill-opacity:.55;stroke:none;cursor:pointer} .pplot circle.on{fill:#ffb020;fill-opacity:1} .ptip{min-height:2.6rem;font-size:12px;color:var(--dim);padding:.3rem 0} .pan{padding-left:1.1rem}
 .st{display:flex;gap:.6rem;align-items:center;padding:.45rem 0;border-bottom:1px solid var(--l)} .st i{width:10px;height:10px;border-radius:50%;flex:none} .st span{margin-left:auto;color:var(--dim);text-align:right}
+.radar.mz{display:grid!important;columns:auto!important;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:1rem;align-items:stretch} .mzc{display:flex;flex-direction:column;gap:1rem;min-width:0} .mzc>.box{display:block!important;margin:0!important;width:auto!important}
+.ax1{border-top:1px solid var(--l);padding:.5rem 0} .ax1 summary{color:var(--fg);font-size:13px} .ax1 p{font-size:12px;margin:.4rem 0} .ax1 a{color:var(--a);font-size:12px} .axf{margin:.4rem 0} .axs{margin:.6rem 0 0}
+.axb{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr) 3rem;gap:.6rem;align-items:center;width:100%;border:0;border-radius:6px;text-align:left;padding:.3rem .4rem;white-space:normal} .axb[aria-pressed=true]{background:var(--l);color:var(--fg)} .axb i{height:8px;background:var(--l);border-radius:9px;overflow:hidden} .axb em{display:block;height:100%;background:linear-gradient(90deg,#a78bfa,#2ee6bd);animation:grow .9s ease backwards} .axb b{text-align:right} .axc{display:inline-block;border:1px solid var(--l);border-radius:2rem;padding:0 .6rem;margin:0 .3rem .3rem 0;font-size:11px}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button><button data-v="radar">Radar</button></div></nav>
@@ -1577,7 +1599,47 @@ let orP;
 const openrouter=()=>orP||(orP=J('https://openrouter.ai/api/v1/models').then(d=>d.data.map(m=>({id:m.id,name:m.name,t:m.created,ctx:m.context_length,iq:m.benchmarks?.artificial_analysis?.intelligence_index,code:m.benchmarks?.artificial_analysis?.coding_index,i:+m.pricing?.prompt*1e6,o:+m.pricing?.completion*1e6})).filter(m=>m.i>=0&&m.o>=0)).catch(e=>{orP=null;throw e}));
 const orLink=m=>ext('https://openrouter.ai/'+m.id,m.name),money=x=>x?'$'+n(x,x<1?3:2):'free';
 const STATUS=[['OpenAI','https://status.openai.com'],['Claude','https://status.claude.com']];
+const ARX=@@ARXIV@@;
+const TOPIC=[['Agents',/\bagent/i],['Reasoning',/reasoning|chain.of.thought/i],['Multimodal',/multimodal|vision.language|\bvlm/i],['Image and video generation',/diffusion|video generation|image generation/i],['Reinforcement learning',/reinforcement learning|\brl\b/i],['Retrieval (RAG)',/retrieval|\brag\b/i],['Efficiency',/efficien|quantiz|prun|distill|latency/i],['Safety and alignment',/safety|alignment|jailbreak|adversarial|hallucinat/i],['Robotics',/robot|embodied/i],['Code',/code generation|coding|program synthesis|software engineering/i],['Benchmarks',/benchmark|evaluat/i]];
+const has=(p,re)=>re.test(p.t+' '+p.s);
+let axc='All',axt='',axn=10;
+function paperList(){
+ const tp=TOPIC.find(t=>t[0]===axt),all=ARX.filter(p=>(axc==='All'||p.c===axc)&&(!tp||has(p,tp[1])));
+ return `<div class="row">${['All','cs.CL','cs.LG','cs.CV','cs.AI'].map(c=>`<button data-axc="${c}" aria-pressed="${c===axc}">${c}</button>`).join('')}</div>`+(tp?`<p class="axf">Topic: <b>${esc(axt)}</b> <button data-axt="">Clear</button></p>`:'')+
+  (all.slice(0,axn).map(p=>`<details class="ax1"><summary><b>${esc(p.t)}</b><small>${esc(p.c)} · ${esc(p.d)} · ${esc(p.a)}</small></summary><p>${esc(p.s)}</p>${ext(p.u,'Read on arXiv →')}</details>`).join('')||'<small>No papers match.</small>')+
+  (all.length>axn?`<button data-axm="1">Show more (${all.length-axn})</button>`:'');
+}
+function topicList(){
+ if(!ARX.length)throw 0;
+ const rows=TOPIC.map(([t,re])=>({t,c:ARX.filter(p=>has(p,re)).length})).sort((a,b)=>b.c-a.c),mx=rows[0].c||1,cats={};
+ ARX.forEach(p=>cats[p.c]=(cats[p.c]||0)+1);
+ return `<small>Share of the ${ARX.length} newest papers that mention each topic. Tap one to filter the list.</small>`+rows.map((r,i)=>`<button class="axb" data-axt="${r.t}" aria-pressed="${r.t===axt}"><span>${r.t}</span><i><em style="width:${r.c/mx*100}%;animation-delay:${i*60}ms"></em></i><b>${Math.round(r.c/ARX.length*100)}%</b></button>`).join('')+
+  `<p class="axs"><b>Hottest:</b> ${rows[0].t} (${rows[0].c} papers), then ${rows[1].t} (${rows[1].c}).</p><p class="axs">${Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([c,v])=>`<span class="axc">${esc(c)} ${v}</span>`).join('')}</p>`;
+}
+function axDraw(){
+ RADAR.forEach((r,i)=>{if(r[3]&&id('rd'+i)&&ARX.length)id('rd'+i).innerHTML=r[3]()});
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-axc],[data-axt],[data-axm]');if(!b)return;
+ if(b.dataset.axm)axn+=10;else{axn=10;if(b.dataset.axc)axc=b.dataset.axc;else axt=b.dataset.axt===axt?'':b.dataset.axt}axDraw()});
+// susun kotak ke kolom terpendek, kotak terakhir tiap kolom diregangkan: tidak ada ruang kosong
+let mzT,mzBoxes;
+function masonry(){
+ const g=id('radar');if(!g||!g.offsetWidth)return;
+ mzBoxes=mzBoxes||[...g.querySelectorAll(':scope>.box')];
+ const n=Math.min(3,Math.max(1,Math.floor(g.offsetWidth/340))),h=mzBoxes.map(b=>{b.style.flex='none';return b.offsetHeight}),cols=Array.from({length:n},()=>({h:0,l:[]}));
+ mzBoxes.map((b,i)=>i).sort((a,b)=>h[b]-h[a]).forEach(i=>{const c=cols.reduce((a,b)=>b.h<a.h?b:a);c.h+=h[i]+14;c.l.push(i)});
+ const open=g.querySelectorAll('details[open]').length;
+ g.classList.add('mz');g.style.setProperty('--n',n);
+ g.replaceChildren(...cols.map(c=>{const d=document.createElement('div');d.className='mzc';d.append(...c.l.sort((a,b)=>a-b).map(i=>mzBoxes[i]));d.lastElementChild.style.flex='1 0 auto';return d}));
+}
+function mzWatch(){
+ const later=()=>{clearTimeout(mzT);mzT=setTimeout(()=>{if(!id('radar').querySelector('details[open]'))masonry()},400)};
+ new MutationObserver(l=>{if(l.some(m=>m.target.id&&m.target.id.startsWith('rd')))later()}).observe(id('radar'),{childList:true,subtree:true});
+ addEventListener('resize',later);later();
+}
 const RADAR=[
+ ['New AI papers','arXiv · snapshot',async()=>{if(!ARX.length)throw 0;return paperList()},paperList],
+ ['What researchers are working on','arXiv · analysis',async()=>topicList(),topicList],
  ['AI service status','Official status pages',()=>Promise.allSettled(STATUS.map(x=>J(x[1]+'/api/v2/status.json'))).then(r=>STATUS.map((x,i)=>{const v=r[i].value?.status,c=!v?'var(--dim)':v.indicator==='none'?'#2fbf71':v.indicator==='minor'?'#d9a520':'#f0616d';return `<div class="st"><i style="background:${c};box-shadow:0 0 8px ${c}"></i>${ext(x[1],x[0])}<span>${v?esc(v.description):'Could not check'}</span></div>`}).join(''))],
  ['Newest AI models','OpenRouter',()=>openrouter().then(l=>table(['Model','Context','In / 1M','Out / 1M'],[...l].sort((a,b)=>b.t-a.t).slice(0,10).map(m=>[orLink(m),big(m.ctx),money(m.i),money(m.o)])))],
  ['Free models to try','OpenRouter',()=>openrouter().then(l=>table(['Model','Context'],l.filter(m=>!m.i&&!m.o).sort((a,b)=>b.t-a.t).slice(0,10).map(m=>[orLink(m),big(m.ctx)])))],
@@ -1590,7 +1652,7 @@ const RADAR=[
  ['Trending AI apps','Hugging Face Spaces',()=>J('https://huggingface.co/api/spaces?sort=trendingScore&limit=10').then(d=>table(['App','Likes'],d.map(m=>[ext('https://huggingface.co/spaces/'+m.id,m.id.split('/').pop()),big(m.likes)])))],
  ['Trending datasets','Hugging Face',()=>J('https://huggingface.co/api/datasets?sort=trendingScore&limit=10').then(d=>table(['Dataset','Likes'],d.map(m=>[ext('https://huggingface.co/datasets/'+m.id,m.id.split('/').pop()),big(m.likes)])))]
 ];
-function panels(list,el,p){id(el).innerHTML=list.map((r,i)=>`<div class="box fade" style="animation-delay:${i*90}ms" data-src="${r[1]} · live"><h3>${r[0]}</h3><div id="${p}${i}"><span class="skel"></span><span class="skel"></span><span class="skel"></span></div></div>`).join('');
+function panels(list,el,p){id(el).innerHTML=list.map((r,i)=>`<div class="box fade" style="animation-delay:${i*90}ms" data-src="${r[1]}${r[3]?'':' · live'}"><h3>${r[0]}</h3><div id="${p}${i}"><span class="skel"></span><span class="skel"></span><span class="skel"></span></div></div>`).join('');
  list.forEach((r,i)=>r[2]().then(h=>id(p+i).innerHTML=h).catch(()=>id(p+i).textContent='This source is unavailable right now.'))}
 let mktOn=false,radarOn=false;
 id('spin').onclick=async()=>{id('spot').textContent='Scanning…';try{const d=await J('https://huggingface.co/api/models?sort=trendingScore&limit=50'),m=d[Math.floor(Math.random()*d.length)];id('spot').innerHTML=`<div class="box fade">${ext('https://huggingface.co/'+m.id,m.id)}<br><small>${esc(m.pipeline_tag||'model')} · ♥ ${big(m.likes)} · ${big(m.downloads||0)} downloads</small></div>`}catch(e){id('spot').textContent='Could not reach Hugging Face.'}};
@@ -1628,7 +1690,7 @@ function perf(){
   draw();
  }).catch(()=>{id('psub').textContent='';id('pkpi').innerHTML='';id('prank').textContent='Benchmark scores are unavailable right now.'});
 }
-function radar(){if(!radarOn){radarOn=true;panels(RADAR,'radar','rd');perf()}}
+function radar(){if(!radarOn){radarOn=true;panels(RADAR,'radar','rd');perf();mzWatch()}}
 let lqOn=false;
 function vmap(el,l){
  l=l.filter(x=>x.w>0&&!/kalshi|polymarket/i.test(x.n)).map(x=>({...x,n:x.n.replace(/ \(?Futures\)?$/i,'')})).sort((a,b)=>b.w-a.w).slice(0,14);if(!l.length){id(el).textContent='Volume data is unavailable.';return}
