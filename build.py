@@ -1007,9 +1007,9 @@ html{font-size:13.5px} body{font-size:13px}
 .osec{margin:2rem 0} .ohd{display:flex;gap:.8rem;align-items:center;margin-bottom:.8rem;border-bottom:1px solid var(--l);padding-bottom:.5rem} .ohd i{font-style:normal;font-weight:700;width:2rem;height:2rem;border-radius:50%;display:grid;place-items:center;background:var(--a);color:var(--bg)} .ohd h2{margin:0!important}
 .ofl{display:flex;flex-wrap:wrap;gap:1rem;align-items:stretch} .ofl>*{flex:1 1 24rem;min-width:0;margin:0!important} .ofl>.box:has(#fredview),.ofl>#chain,.ofl>#mkt,.ofl>#cal,.ofl>.box:has(#momo){flex-basis:100%}
 .ofl>#mkt{display:flex!important;columns:auto!important;flex-wrap:wrap;gap:1rem} .ofl>#mkt>.box{flex:1 1 22rem;margin:0!important;width:auto!important} .ofl .gauge{display:flex!important;flex-direction:column;justify-content:center;align-items:center} .ofl .gauge svg{height:12rem}
-.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.6rem;margin:.7rem 0} .calc label{font-size:11px;color:var(--dim);display:grid;gap:.25rem;min-width:0} .calc input,.calc select{font:inherit;width:100%;min-width:0;background:var(--bg);color:var(--fg);border:1px solid var(--l);border-radius:8px;padding:.45rem .6rem}
-.cbig{font-size:1.8rem;color:var(--a);font-weight:700;margin:.2rem 0 .6rem} .crow{display:grid;grid-template-columns:minmax(0,14rem) minmax(0,1fr) 5.5rem;gap:.6rem;align-items:center;font-size:12px;margin:.3rem 0} .crow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .crow i{display:block;height:8px;background:var(--l);border-radius:9px;overflow:hidden} .crow em{display:block;height:100%;background:var(--dim);border-radius:9px;transition:width .5s;animation:grow .8s ease} .crow.me em{background:var(--a)} .crow.me{font-weight:700} .crow b{text-align:right}
-@media(max-width:40rem){.crow{grid-template-columns:minmax(0,1fr) 4rem 4.5rem}}
+.perf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:1.2rem;align-items:start} @media(max-width:60rem){.perf{grid-template-columns:minmax(0,1fr)}}
+.prk{display:grid;grid-template-columns:1.6rem minmax(0,11rem) minmax(0,1fr) 3rem;gap:.6rem;align-items:center;padding:.3rem .2rem;border-radius:6px;animation:rise .5s ease backwards} .prk:hover{background:var(--l);color:var(--fg)} .prk u{text-decoration:none;color:var(--dim)} .prk span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600} .prk small{display:block} .prk i{height:9px;background:var(--l);border-radius:9px;overflow:hidden} .prk em{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#34d399,#2ee6bd);animation:grow .9s ease backwards} .prk b{text-align:right}
+.pplot circle{fill:var(--a);fill-opacity:.55;stroke:none;cursor:pointer} .pplot circle.on{fill:#ffb020;fill-opacity:1} .ptip{min-height:2.6rem;font-size:12px;color:var(--dim);padding:.3rem 0} .pan{padding-left:1.1rem}
 .st{display:flex;gap:.6rem;align-items:center;padding:.45rem 0;border-bottom:1px solid var(--l)} .st i{width:10px;height:10px;border-radius:50%;flex:none} .st span{margin-left:auto;color:var(--dim);text-align:right}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
@@ -1046,9 +1046,8 @@ html{font-size:13.5px} body{font-size:13px}
 <div data-page="trump"><h2>Trump tracker</h2>@@TRUMP@@</div>
 <div data-page="risk"><h2>World risk</h2>@@RISKDESK@@</div>
 <div data-page="pe"><h2>Private equity and private credit</h2>@@PEDESK@@</div>
-<div data-page="radar"><div class="hud"><div class="sweep"><i></i><b></b><b></b><b></b></div><div><h2>AI radar</h2><p>Models, papers, apps and code that are moving right now.</p><button id="spin">Surprise me</button><div id="spot"></div></div></div><div class="box"><h3>AI headlines</h3><ul class="feed">@@AINEWS@@</ul></div><div class="box" data-src="OpenRouter · live"><h3>AI cost calculator</h3><small>What would your app cost per month? List prices on OpenRouter.</small>
-<div class="calc"><label>Input tokens per request<input id="cin" type="number" min="0" value="2000"></label><label>Output tokens per request<input id="cout" type="number" min="0" value="500"></label><label>Requests per day<input id="crq" type="number" min="0" value="1000"></label><label>Your model<select id="cmd"><option>Loading…</option></select></label></div>
-<div id="cres"><span class="skel"></span></div></div><div class="radar" id="radar"></div></div>
+<div data-page="radar"><div class="hud"><div class="sweep"><i></i><b></b><b></b><b></b></div><div><h2>AI radar</h2><p>Models, papers, apps and code that are moving right now.</p><button id="spin">Surprise me</button><div id="spot"></div></div></div><div class="box"><h3>AI headlines</h3><ul class="feed">@@AINEWS@@</ul></div><div class="box" data-src="Artificial Analysis via OpenRouter · live"><div class="ct"><div><h3>Top LLM performance</h3><small id="psub">Loading benchmark scores…</small></div><div class="row" id="ptab"></div></div>
+<div class="kpis" id="pkpi"></div><div class="perf"><div id="prank"><span class="skel"></span><span class="skel"></span><span class="skel"></span></div><div><div id="pplot"></div><ul class="pan" id="pan"></ul></div></div></div><div class="radar" id="radar"></div></div>
 <div data-page="outlook">@@FULL@@<div class="grid"><div class="box" id="fng">Loading Fear and Greed…</div><div class="box" id="etf"></div></div><h2>On-chain and market structure</h2><div class="tiles" id="chain"></div><div class="grid"><div class="box" id="stable"></div><div class="box" id="tvl"></div></div><h2>Upcoming catalysts</h2></div><div data-page="outlook" class="more"><h2>Market pulse</h2><div class="grid"><div class="box"><h3>US sector performance, 1 month</h3><div id="secbars"></div></div><div class="box"><h3>Momentum map</h3><div class="row"><small>Tile colour is the 1 month move.</small></div><div id="momo"></div></div></div><div class="radar" id="mkt"></div><h2>Upcoming catalysts</h2><div id="cal" class="grid"></div></div>
 </main>
 <script>
@@ -1575,7 +1574,7 @@ const MKT=[
 ];
 const isDefi=r=>/DEXs|fees|chains/i.test(r[0]),EXP=MKT.filter(isDefi);for(let i=MKT.length-1;i>=0;i--)if(isDefi(MKT[i]))MKT.splice(i,1);
 let orP;
-const openrouter=()=>orP||(orP=J('https://openrouter.ai/api/v1/models').then(d=>d.data.map(m=>({id:m.id,name:m.name,t:m.created,ctx:m.context_length,i:+m.pricing?.prompt*1e6,o:+m.pricing?.completion*1e6})).filter(m=>m.i>=0&&m.o>=0)).catch(e=>{orP=null;throw e}));
+const openrouter=()=>orP||(orP=J('https://openrouter.ai/api/v1/models').then(d=>d.data.map(m=>({id:m.id,name:m.name,t:m.created,ctx:m.context_length,iq:m.benchmarks?.artificial_analysis?.intelligence_index,code:m.benchmarks?.artificial_analysis?.coding_index,i:+m.pricing?.prompt*1e6,o:+m.pricing?.completion*1e6})).filter(m=>m.i>=0&&m.o>=0)).catch(e=>{orP=null;throw e}));
 const orLink=m=>ext('https://openrouter.ai/'+m.id,m.name),money=x=>x?'$'+n(x,x<1?3:2):'free';
 const STATUS=[['OpenAI','https://status.openai.com'],['Claude','https://status.claude.com']];
 const RADAR=[
@@ -1596,21 +1595,40 @@ function panels(list,el,p){id(el).innerHTML=list.map((r,i)=>`<div class="box fad
 let mktOn=false,radarOn=false;
 id('spin').onclick=async()=>{id('spot').textContent='Scanning…';try{const d=await J('https://huggingface.co/api/models?sort=trendingScore&limit=50'),m=d[Math.floor(Math.random()*d.length)];id('spot').innerHTML=`<div class="box fade">${ext('https://huggingface.co/'+m.id,m.id)}<br><small>${esc(m.pipeline_tag||'model')} · ♥ ${big(m.likes)} · ${big(m.downloads||0)} downloads</small></div>`}catch(e){id('spot').textContent='Could not reach Hugging Face.'}};
 $('[data-tf]').forEach(b=>b.onclick=()=>{const f=b.dataset.tf;$('.tc').forEach(c=>c.hidden=!!f&&!c.dataset.f.split('|').includes(f));if(!b.closest('#tfbar'))id('tfbar').scrollIntoView({behavior:'smooth'})});
-const LABS=['openai','anthropic','google','x-ai','deepseek','qwen','meta-llama','mistralai'];
-function calc(){
- openrouter().then(l=>{
-  const paid=l.filter(m=>m.i||m.o).sort((a,b)=>a.name.localeCompare(b.name)),top=LABS.map(p=>paid.filter(m=>m.id.startsWith(p+'/')).sort((a,b)=>b.t-a.t)[0]).filter(Boolean);
-  id('cmd').innerHTML=paid.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
-  if(top[0])id('cmd').value=top[0].id;
-  const run=()=>{
-   const v=k=>Math.max(0,+id(k).value||0),cost=m=>(v('cin')*m.i+v('cout')*m.o)/1e6*v('crq')*30,mine=paid.find(m=>m.id===id('cmd').value);
-   const rows=[...new Set([mine,...top])].filter(Boolean).map(m=>({m,c:cost(m)})).sort((a,b)=>a.c-b.c),mx=Math.max(...rows.map(r=>r.c))||1,usd2=x=>'$'+n(x,x<100?2:0);
-   id('cres').innerHTML=(mine?`<p class="cbig">${usd2(cost(mine))} <small>per month with ${esc(mine.name)}</small></p>`:'')+rows.map(r=>`<div class="crow${r.m===mine?' me':''}"><span title="${esc(r.m.name)}">${esc(r.m.name)}</span><i><em style="width:${r.c/mx*100}%"></em></i><b>${usd2(r.c)}</b></div>`).join('')+'<small>Your model next to the newest listed model from each major lab. Excludes caching, discounts and tool fees.</small>';
+let ptb='iq';
+function perf(){
+ openrouter().then(all=>{
+  const l=all.filter(m=>m.iq>0&&!m.id.includes(':')&&!m.id.startsWith('~')).map(m=>({...m,p:(3*m.i+m.o)/4,lab:m.id.split('/')[0]}));
+  if(!l.length){id('psub').textContent='';id('prank').textContent='Benchmark scores are unavailable right now.';return}
+  const top=[...l].sort((a,b)=>b.iq-a.iq),best=top[0],val=m=>m.iq/m.p,strong=l.filter(m=>m.p>0&&m.iq>=best.iq*.6).sort((a,b)=>val(b)-val(a)),near=l.filter(m=>m.p>0&&m.iq>=best.iq*.9).sort((a,b)=>a.p-b.p)[0],coding=l.filter(m=>m.code>0);
+  const price=m=>m.p?'$'+n(m.p,2):'free',short=m=>m.name.replace(/^[^:]+: /,'');
+  id('psub').textContent=`${l.length} models with an Intelligence Index score. Price is a 3:1 input/output blend per 1M tokens.`;
+  const k=(a,b,c)=>`<div><small>${a}</small><b>${b}</b><span>${c}</span></div>`;
+  id('pkpi').innerHTML=k('Smartest',esc(short(best)),`score ${n(best.iq,1)} · ${price(best)}`)+(strong[0]?k('Best value',esc(short(strong[0])),`score ${n(strong[0].iq,1)} · ${price(strong[0])}`):'')+(near?k('Cheapest near the top',esc(short(near)),`score ${n(near.iq,1)} · ${price(near)}`):'');
+  const tabs=[['iq','Intelligence'],['val','Value']].concat(coding.length>4?[['code','Coding']]:[]);
+  const draw=()=>{
+   const list=(ptb==='val'?strong:ptb==='code'?[...coding].sort((a,b)=>b.code-a.code):top).slice(0,15),f=m=>ptb==='val'?val(m):ptb==='code'?m.code:m.iq,mx=Math.max(...list.map(f))||1;
+   id('ptab').innerHTML=tabs.map(([v,t])=>`<button data-pt="${v}" aria-pressed="${v===ptb}">${t}</button>`).join('');
+   $('[data-pt]').forEach(b=>b.onclick=()=>{ptb=b.dataset.pt;draw()});
+   id('prank').innerHTML=list.map((m,i)=>`<a class="prk" href="https://openrouter.ai/${esc(m.id)}" target="_blank" rel="noopener" data-m="${esc(m.id)}" style="animation-delay:${i*45}ms"><u>${i+1}</u><span>${esc(short(m))}<small>${esc(m.lab)} · ${price(m)}</small></span><i><em style="width:${f(m)/mx*100}%;animation-delay:${i*45}ms"></em></i><b>${n(f(m),ptb==='val'&&f(m)<100?1:0)}</b></a>`).join('')+(ptb==='val'?'<small>Value = score per blended dollar, only for models scoring at least 60% of the leader.</small>':'');
+   $('[data-m]').forEach(a=>{a.onpointerenter=()=>show(a.dataset.m);a.onpointerleave=()=>show()});
   };
-  for(const k of ['cin','cout','crq','cmd'])id(k).oninput=run;run();
- }).catch(()=>{id('cres').textContent='Model prices are unavailable right now.';id('cmd').innerHTML=''});
+  const paid=l.filter(m=>m.p>0),lx=m=>Math.log10(m.p),x0=Math.min(...paid.map(lx)),x1=Math.max(...paid.map(lx)),y0=Math.min(...paid.map(m=>m.iq)),y1=Math.max(...paid.map(m=>m.iq));
+  const X=m=>40+(lx(m)-x0)/(x1-x0||1)*540,Y=m=>330-(m.iq-y0)/(y1-y0||1)*310;
+  id('pplot').innerHTML=`<svg class="ln pplot" viewBox="0 0 600 370">${nice(y0,y1).map(v=>`<line class="gl" x1="40" x2="590" y1="${Y({iq:v})}" y2="${Y({iq:v})}"/><text x="4" y="${Y({iq:v})+4}">${v}</text>`).join('')}${[.1,1,10,100].filter(v=>Math.log10(v)>=x0&&Math.log10(v)<=x1).map(v=>`<text x="${X({p:v})}" y="350" text-anchor="middle">$${v}</text>`).join('')}<text x="590" y="366" text-anchor="end">price per 1M tokens (log) →</text>${paid.map(m=>`<circle data-d="${esc(m.id)}" cx="${X(m)}" cy="${Y(m)}" r="5"/>`).join('')}</svg><div class="ptip">Hover or tap a dot or a ranking row.</div>`;
+  const dots=[...id('pplot').querySelectorAll('circle')];
+  function show(mid){dots.forEach(d=>{d.classList.toggle('on',d.dataset.d===mid);d.setAttribute('r',d.dataset.d===mid?9:5)});const m=l.find(x=>x.id===mid);id('pplot').lastChild.innerHTML=m?`<b>${esc(m.name)}</b> · score ${n(m.iq,1)} · in ${money(m.i)} · out ${money(m.o)} · ${big(m.ctx)} context`:'Hover or tap a dot or a ranking row.'}
+  dots.forEach(d=>{d.onpointerenter=d.onclick=()=>show(d.dataset.d)});
+  const labs=[...new Set(top.slice(0,10).map(m=>m.lab))],open=top.find(m=>/^(deepseek|qwen|meta-llama|mistralai|z-ai|moonshotai|minimax|xiaomi)$/.test(m.lab)),li=[];
+  if(top[1])li.push(`<b>Lead:</b> ${esc(short(best))} is ${n(best.iq-top[1].iq,1)} points ahead of ${esc(short(top[1]))}.`);
+  li.push(`<b>Top 10:</b> ${labs.length} labs; ${labs.map(x=>`${esc(x)} ${top.slice(0,10).filter(m=>m.lab===x).length}`).join(', ')}.`);
+  if(near&&best.p&&near.id!==best.id)li.push(`<b>Save money:</b> ${esc(short(near))} reaches ${n(near.iq/best.iq*100,0)}% of the leader's score at ${n(near.p/best.p*100,0)}% of its price.`);
+  if(open)li.push(`<b>Best from open-model labs:</b> ${esc(short(open))}, score ${n(open.iq,1)}.`);
+  id('pan').innerHTML=li.map(x=>`<li>${x}</li>`).join('');
+  draw();
+ }).catch(()=>{id('psub').textContent='';id('pkpi').innerHTML='';id('prank').textContent='Benchmark scores are unavailable right now.'});
 }
-function radar(){if(!radarOn){radarOn=true;panels(RADAR,'radar','rd');calc()}}
+function radar(){if(!radarOn){radarOn=true;panels(RADAR,'radar','rd');perf()}}
 let lqOn=false;
 function vmap(el,l){
  l=l.filter(x=>x.w>0&&!/kalshi|polymarket/i.test(x.n)).map(x=>({...x,n:x.n.replace(/ \(?Futures\)?$/i,'')})).sort((a,b)=>b.w-a.w).slice(0,14);if(!l.length){id(el).textContent='Volume data is unavailable.';return}
