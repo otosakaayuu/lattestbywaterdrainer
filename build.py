@@ -1573,8 +1573,19 @@ async function chain(){
  id('chain').innerHTML=(c?t('Crypto market cap','$'+big(c.total_market_cap.usd),pc(c.market_cap_change_percentage_24h_usd))+t('BTC dominance',c.market_cap_percentage.btc.toFixed(1)+'%','CoinGecko'):'')+(f.value?t('Bitcoin fee',f.value.fastestFee+' sat/vB','mempool.space'):'')+(h.value?t('Hashrate',(h.value.currentHashrate/1e18).toFixed(0)+' EH/s','mempool.space'):'');
 }
 world();sentiment();chain();
+const HI=[
+ [ // 04-11
+ "Wake yo ass up, the bag don't sleep","Good mornin' fam, coffee first, charts second","Ayo rise and grind, no cap","Yo yo, sun's up, portfolio up? We'll see","Mornin' gang, secure the bag today","What's good, early bird? Big W energy","Rise and shine, the candles been movin'","GM my dawg, you eatin' today or what","Sheesh, up this early? Respect","Wake up, the opps already checkin' charts","New day, same hustle. Let's get it","Yawnin' on the timeline? Get yo coffee, homie","Top of the mornin', stay blessed, stay liquid","Aight boss, clock in"],
+ [ // 11-15
+ "Yo, eat somethin', you lookin' hungry","What's poppin'? Lunch first, leverage later","Ayy, midday check: we cookin' or we cooked?","Sup fam, grab a plate then grab the news","No cap, skippin' lunch is crazy","Wassup gang, how them bags lookin'","Hold up, hydrate before you ape in","Big dawg, take five and eat","It's giving lunch break, on God","Yo chef, what's cookin' in the market","Real ones eat first, trade second","Aye, touch some grass real quick","Halfway there, keep that same energy","Lowkey hungry, highkey bullish on lunch"],
+ [ // 15-19
+ "Evenin' fam, how the bags holdin' up?","What it do, baby? Golden hour check","Yo, you still here? You locked in fr","Ayo, long day, we outside or we chartin'?","Sup gang, green day or we don't talk about it","Deadass, take a breather, you earned it","Aight, wrap it up, secure them profits","Clockin' out? Peep the news first","My guy, the market did what it did","W or L, we still family","Vibe check: you good, homie?","Run it back tomorrow, today was light work","Sunset szn, keep it pushin'","Yerr, evening update just dropped"],
+ [ // 19-04
+ "Go to sleep, fam, the chart gon' be there","Bruh, it's late. Who you fightin', the candles?","Night owl gang, we up","Ayo, put the phone down after this one","You wildin' still up, no cap","Late night scroll? Aight, make it quick","Shawty, the market ain't textin' back, go to bed","Deadass, sleep is bullish","Yo, 3AM decisions hit different, don't do it","Insomnia crew, what's good","Last check then we out, on God","Moon's up, hopin' yo bags are too","Rest up, big dawg, we grind tomorrow","Sheesh, the grind don't stop, but you should"]
+];
 const hello=()=>{const now=new Date(),h=+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',hourCycle:'h23'}).format(now);
- id('hi').textContent=h>=4&&h<11?'Wake up, bitches. Coffee first':h>=11&&h<15?'Yo, eat something, dammit':h>=15&&h<19?'Evening, degens. Portfolio still alive?':'Go the hell to sleep. Fine, here is the news';
+ const slot=h>=4&&h<11?0:h>=11&&h<15?1:h>=15&&h<19?2:3;
+ id('hi').textContent=HI[slot][Math.floor((now.getTime()+252e5)/36e5)%HI[slot].length];
  id('clock').textContent=now.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta'})+' WIB'};
 hello();setInterval(hello,1000);
 for(const [q,t] of [['.dash .lead','Publisher RSS feeds'],['.dash section:nth-child(2)','Polymarket · snapshot'],['.dash section:last-child','Official release calendars'],['.stories','Publisher RSS feeds'],['.mapwrap','Publisher headlines · Natural Earth'],['.run','Publisher RSS feeds'],['#msum','FRED · snapshot'],['#flow','FRED · MacroBoard weights'],['#why','FRED · MacroBoard weights'],['#curve','FRED · US Treasury · snapshot'],['#bm','FRED M2SL · Yahoo Finance'],['#ind','FRED · snapshot'],['#fredview','FRED · snapshot'],['#fng','alternative.me · live'],['#etf','Yahoo Finance · snapshot'],['#chain','CoinGecko · mempool.space · live'],['#stable','DefiLlama · live'],['#tvl','DefiLlama · live'],['#cal','Official release calendars'],['.gauge','Yahoo Finance · snapshot']]){const el=document.querySelector(q);if(el)(q==='#ind'?el.parentElement:el).dataset.src=t}
