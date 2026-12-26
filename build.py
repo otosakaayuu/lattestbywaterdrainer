@@ -1001,17 +1001,18 @@ html{font-size:13.5px} body{font-size:13px}
 #lqm{height:36rem!important} .lqt{line-height:1.2;gap:.1rem} .lqt b,.lqt span,.lqt small{display:block;white-space:nowrap} .lqt span{font-size:.95em;font-weight:600} .lqt small{font-size:.68em} .lqt:hover{outline:2px solid #fff;z-index:2}
 #lql{margin-top:1rem} .lqrow{display:grid;grid-template-columns:2rem 7rem minmax(0,1fr) 5.5rem 7rem;gap:.8rem;align-items:center;padding:.45rem .3rem;border-top:1px solid var(--l);font-size:14px} .lqrow u{text-decoration:none;color:var(--dim)} .lqrow strong,.lqrow>span{text-align:right} .lqrow i{display:flex;height:12px;width:var(--w);border-radius:9px;overflow:hidden;animation:grow .8s ease} .lqrow em{background:#22ab94} .lqrow s{background:#f23645}
 @media(max-width:40rem){.lqrow{grid-template-columns:1.2rem 3.5rem minmax(0,1fr) 4rem;gap:.4rem;font-size:12px} .lqrow>span{display:none}}
+.pulse{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,3fr);gap:1rem;margin:1rem 0;align-items:stretch} .pulse>.box{margin:0} .pulse .lead h2{font-size:1.5rem;margin:0} #pulse{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:1rem} #pulse button{display:block;text-align:left;border-radius:12px;padding:.8rem 1rem;background:var(--card);white-space:normal;border-top:2px solid var(--a);transition:transform .2s} #pulse button:hover{transform:translateY(-3px)} #pulse small,#pulse span{display:block} #pulse b{display:block;font-size:1.4rem;color:var(--fg)} @media(max-width:60rem){.pulse{grid-template-columns:minmax(0,1fr)}}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="radar">Radar</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button></div></nav>
 <main class="w">
-<div data-page="today">@@SHORT@@<div class="nums" id="nums"></div><div class="trend">@@TREND@@</div>
+<div data-page="today"><div class="nums" id="nums"></div><div class="pulse">@@SHORT@@<div id="pulse"></div></div><div class="trend">@@TREND@@</div>
 <div class="hero">@@COVER@@<div><em>Today's focus</em><h1>@@LEADH@@</h1></div></div><div class="top4">@@TOP@@</div>
 <div class="dash"><div class="box lead"><h2>Lead story</h2><p>@@LEADP@@</p>@@LEADS@@<p><b>Coverage:</b> @@COUNT@@</p><ul>@@OLDER@@</ul></div>@@ODDS@@<section class="box"><h2>Upcoming events</h2><div id="agenda"></div></section></div>
 <h2>Story timelines</h2><div class="stories">@@STORIES@@</div>
 <h2>News map</h2><div class="mapwrap"><div class="box" id="world">Loading map…</div><div class="box" id="place">Click a dot to read the headlines for that country.</div></div>
 <div class="run"><h2>All news</h2><div class="row"><button data-c="">All</button>@@CHIPS@@</div><p><small>Tone and notes are generated from keywords. They can be wrong and are not investment advice.</small></p><div class="nums">@@PULSE@@</div><p><input id="q" type="search" placeholder="Search headlines" aria-label="Search headlines"></p>@@RUN@@<button id="more">Load more</button></div></div>
-<div data-page="market"><div class="row" id="mk"><button data-k="tape">The Tape</button><button data-k="scr">Screener</button><button data-k="pred">Predictions</button><button data-k="burn">HYPE Burn</button></div>
+<div data-page="market"><div class="row" id="mk"><button data-k="tape">The Tape</button><button data-k="scr">Screener</button><button data-k="ex">Exchanges</button><button data-k="pred">Predictions</button><button data-k="burn">HYPE Burn</button></div>
 <div data-mk="tape"><div class="tiles" id="hs"></div><div class="tm" id="tm">Loading Hyperliquid…</div><small>Tile size follows 24h volume (compressed); colour is the 24h move. Hyperliquid perpetuals, not exchange closing prices.</small>
 <div class="lqsec"><h2>Liquidations</h2><div class="box"><div class="ct"><div><h3>Liquidation heatmap</h3><small id="lqs"></small></div><div><div class="row" id="lqw"></div><div class="row" id="lqv"></div></div></div><div class="tm vt" id="lqm"></div><div class="kpis" id="lqk"></div><div id="lql"></div></div></div>
 <div class="row" id="tr"></div><div class="charts two" id="lines"></div></div>
@@ -1414,6 +1415,12 @@ function preds(){
  id('ptop').innerHTML='<tr><th>Market</th><th>Source</th><th>Price</th><th>Move</th><th>Probability</th><th>24h volume</th></tr>'+[...l].sort((a,b)=>b.vol-a.vol).slice(0,15).map(m=>`<tr><td><b>${esc(m.name)}</b><br><small>${esc(m.ev)}</small></td><td>${badge(m)}</td><td>${m.p}¢</td><td>${move(m)}</td><td>${bar(m)}</td><td>$${big(m.vol)}</td></tr>`).join('');
  $('[data-q]').forEach(b=>b.onclick=()=>{pcat=b.dataset.q;preds()});
 }
+const EXB=document.createElement('div');EXB.dataset.mk='ex';
+const vh=$('[data-mk="scr"] h2').find(h=>h.textContent.startsWith('24h volume')),move=[document.querySelector('.lqsec')];
+for(let e=vh;e;e=e.nextElementSibling)move.push(e);
+document.querySelector('[data-mk="scr"]').after(EXB);EXB.append(...move.filter(Boolean));
+EXB.insertAdjacentHTML('beforeend','<h2>DeFi activity</h2><div class="radar" id="exp"></div>');
+let expOn=false;
 let mk='tape';
 function mtab(k){mk=k;$('[data-mk]').forEach(p=>p.hidden=p.dataset.mk!==k);$('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k))}
 const AF='0xfefefefefefefefefefefefefefefefefefefefe';
@@ -1499,7 +1506,7 @@ function burn(){
  if(!hbOn){hbOn=1;setInterval(()=>{if(mk==='burn'&&location.hash==='#market'&&!document.hidden)hbLive()},30000)}
  hbLive();if(!hbDone){hbDone=1;hbHist()}
 }
-$('[data-k]').forEach(b=>b.onclick=()=>{mtab(b.dataset.k);if(b.dataset.k==='burn')burn()});mtab(mk);preds();
+$('[data-k]').forEach(b=>b.onclick=()=>{mtab(b.dataset.k);if(b.dataset.k==='burn')burn();if(b.dataset.k==='ex'){liqs();if(!expOn){expOn=true;panels(EXP,'exp','xp')}}});mtab(mk);preds();
 const BM=@@BM@@,CV=@@CURVE@@,PL=@@PLACES@@,ETFV=@@ETF@@;
 const load=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.append(s)});
 async function world(){
@@ -1555,6 +1562,7 @@ const MKT=[
  ['Largest chains by value locked','DefiLlama',()=>J('https://api.llama.fi/v2/chains').then(d=>table(['Chain','TVL'],d.sort((a,b)=>b.tvl-a.tvl).slice(0,10).map(c=>[esc(c.name),usd(c.tvl)])))],
  ['Currencies per US dollar','Frankfurter · ECB rates',()=>J(`https://api.frankfurter.dev/v1/${day(10)}..?base=USD&symbols=IDR,EUR,JPY,GBP,CNY,SGD,AUD,CHF`).then(d=>{const k=Object.keys(d.rates).sort(),a=d.rates[k[0]],b=d.rates[k.at(-1)];return table(['Currency','Rate','vs USD, week'],Object.keys(b).map(c=>[c,n(b[c],4),pc((a[c]/b[c]-1)*100)]))})]
 ];
+const isDefi=r=>/DEXs|fees|chains/i.test(r[0]),EXP=MKT.filter(isDefi);for(let i=MKT.length-1;i>=0;i--)if(isDefi(MKT[i]))MKT.splice(i,1);
 const RADAR=[
  ['AI on Hacker News','Hacker News · Algolia',()=>J('https://hn.algolia.com/api/v1/search?tags=front_page&query=AI&hitsPerPage=10').then(d=>'<ol>'+d.hits.map(h=>`<li>${ext(h.url||'https://news.ycombinator.com/item?id='+h.objectID,h.title)}<br><small>${h.points} points · ${h.num_comments} comments</small></li>`).join('')+'</ol>')],
  ['Trending AI models','Hugging Face',()=>J('https://huggingface.co/api/models?sort=trendingScore&limit=10').then(d=>table(['Model','Likes','Downloads'],d.map(m=>[ext('https://huggingface.co/'+m.id,m.id.split('/').pop()),big(m.likes),big(m.downloads||0)])))],
@@ -1615,6 +1623,15 @@ function visuals(){
 visuals();
 new MutationObserver(()=>$('.radar table:not([data-b])').forEach(t=>{t.dataset.b=1;const num=x=>parseFloat(x.replace(/[$,]/g,''))*({K:1e3,M:1e6,B:1e9,T:1e12}[x.slice(-1)]||1),cells=[...t.querySelectorAll('tr')].slice(1).map(r=>r.children[1]).filter(Boolean),v=cells.map(c=>num(c.textContent)),mx=Math.max(...v.filter(isFinite));
  cells.forEach((c,i)=>{if(isFinite(v[i])&&mx>0&&/[KMBT]$|^\d/.test(c.textContent)){c.style.background=`linear-gradient(90deg,transparent ${100-v[i]/mx*100}%,#34d39933 0)`}})})).observe(document.body,{childList:true,subtree:true});
+function pulseStrip(){
+ const t=(k,v,sub,go)=>`<button data-go="${go}"><small>${k}</small><b>${v}</b><span>${sub}</span></button>`,out=[];
+ if(LIQ&&LIQ.rows.length){const L=LIQ.rows.reduce((a,r)=>a+r[3],0),S=LIQ.rows.reduce((a,r)=>a+r[4],0);out.push(t('Liquidations, 24h','$'+big(L+S),`${S>L?'Shorts':'Longs'} hit hardest · 10 coins`,'ex'))}
+ const mv=Object.entries(SERIES).filter(x=>x[0]!=='VIX'&&x[1].length>1).map(([k,a])=>[k,chg(a,1)]).sort((a,b)=>b[1]-a[1]);
+ if(mv.length){for(const [l,m] of [['Top gainer',mv[0]],['Top loser',mv.at(-1)]])out.push(t(l,esc(tr(m[0])),pc(m[1])+' last session','scr'))}
+ id('pulse').innerHTML=out.join('');
+ $('[data-go]').forEach(b=>b.onclick=()=>{location.hash='market';document.querySelector(`[data-k="${b.dataset.go}"]`).click();scrollTo(0,0)});
+}
+pulseStrip();
 function show(){
  const v=['market','macro','outlook','radar','trump','risk','pe'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
