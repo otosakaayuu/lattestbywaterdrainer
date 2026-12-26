@@ -1002,6 +1002,11 @@ html{font-size:13.5px} body{font-size:13px}
 #lql{margin-top:1rem} .lqrow{display:grid;grid-template-columns:2rem 7rem minmax(0,1fr) 5.5rem 7rem;gap:.8rem;align-items:center;padding:.45rem .3rem;border-top:1px solid var(--l);font-size:14px} .lqrow u{text-decoration:none;color:var(--dim)} .lqrow strong,.lqrow>span{text-align:right} .lqrow i{display:flex;height:12px;width:var(--w);border-radius:9px;overflow:hidden;animation:grow .8s ease} .lqrow em{background:#22ab94} .lqrow s{background:#f23645}
 @media(max-width:40rem){.lqrow{grid-template-columns:1.2rem 3.5rem minmax(0,1fr) 4rem;gap:.4rem;font-size:12px} .lqrow>span{display:none}}
 .pulse{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,3fr);gap:1rem;margin:1rem 0;align-items:stretch} .pulse>.box{margin:0} .pulse .lead h2{font-size:1.5rem;margin:0} #pulse{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:1rem} #pulse button{display:block;text-align:left;border-radius:12px;padding:.8rem 1rem;background:var(--card);white-space:normal;border-top:2px solid var(--a);transition:transform .2s} #pulse button:hover{transform:translateY(-3px)} #pulse small,#pulse span{display:block} #pulse b{display:block;font-size:1.4rem;color:var(--fg)} @media(max-width:60rem){.pulse{grid-template-columns:minmax(0,1fr)}}
+#exp{display:grid!important;columns:auto!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;align-items:start} #exp .box{margin:0!important;min-width:0;display:block!important} #exp td,#exp th{padding:.5rem .4rem!important} #exp td:first-child{white-space:normal!important;overflow-wrap:anywhere} @media(max-width:60rem){#exp{grid-template-columns:minmax(0,1fr)}}
+[data-page="outlook"].ol:not(.more):not([hidden]){display:block!important}
+.osec{margin:2rem 0} .ohd{display:flex;gap:.8rem;align-items:center;margin-bottom:.8rem;border-bottom:1px solid var(--l);padding-bottom:.5rem} .ohd i{font-style:normal;font-weight:700;width:2rem;height:2rem;border-radius:50%;display:grid;place-items:center;background:var(--a);color:var(--bg)} .ohd h2{margin:0!important}
+.ofl{display:flex;flex-wrap:wrap;gap:1rem;align-items:stretch} .ofl>*{flex:1 1 24rem;min-width:0;margin:0!important} .ofl>.box:has(#fredview),.ofl>#chain,.ofl>#mkt,.ofl>#cal,.ofl>.box:has(#momo){flex-basis:100%}
+.ofl>#mkt{display:flex!important;columns:auto!important;flex-wrap:wrap;gap:1rem} .ofl>#mkt>.box{flex:1 1 22rem;margin:0!important;width:auto!important} .ofl .gauge{display:flex!important;flex-direction:column;justify-content:center;align-items:center} .ofl .gauge svg{height:12rem}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="radar">Radar</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button></div></nav>
@@ -1553,7 +1558,7 @@ function mctab(k){$('[data-mc]').forEach(p=>p.hidden=p.dataset.mc!==k);$('[data-
 $('[data-j]').forEach(b=>b.onclick=()=>mctab(b.dataset.j));mctab('bias');
 const ext=(u,t)=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`,usd=x=>'$'+big(x),chip=x=>x==null?'':pc(x);
 const day=k=>new Date(Date.now()-k*864e5).toISOString().slice(0,10);
-const llama=kind=>J(`https://api.llama.fi/overview/${kind}?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true`).then(d=>table(['Protocol','24h','Change'],d.protocols.filter(p=>p.total24h).sort((a,b)=>b.total24h-a.total24h).slice(0,10).map(p=>[esc(p.name),usd(p.total24h),chip(p.change_1d)])));
+const llama=kind=>J(`https://api.llama.fi/overview/${kind}?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true`).then(d=>table(['Protocol','24h','Change'],d.protocols.filter(p=>p.total24h&&!(kind==='dexs'&&/kalshi|polymarket/i.test(p.name))).sort((a,b)=>b.total24h-a.total24h).slice(0,10).map(p=>[esc(p.name),usd(p.total24h),chip(p.change_1d)])));
 const MKT=[
  ['Trending coins','CoinGecko',()=>J('https://api.coingecko.com/api/v3/search/trending').then(d=>table(['Coin','Rank','24h'],d.coins.slice(0,10).map(({item:i})=>[esc(i.name+' ('+i.symbol+')'),i.market_cap_rank||'-',chip(i.data?.price_change_percentage_24h?.usd)])))],
  ['Bitcoin implied volatility','Deribit DVOL',()=>J(`https://www.deribit.com/api/v2/public/get_volatility_index_data?currency=BTC&resolution=43200&start_timestamp=${Date.now()-2592e6}&end_timestamp=${Date.now()}`).then(d=>{const v=d.result.data.map(x=>x[4]);return`<strong class="bigv">${v.at(-1).toFixed(1)}</strong> ${pc((v.at(-1)/v[0]-1)*100)} <small>30 days</small><svg class="ln" viewBox="0 0 600 130"><path style="stroke:var(--a)" d="${path(v,600,130)}"/></svg><small>Higher means options traders expect bigger swings.</small>`})],
@@ -1632,6 +1637,21 @@ function pulseStrip(){
  $('[data-go]').forEach(b=>b.onclick=()=>{location.hash='market';document.querySelector(`[data-k="${b.dataset.go}"]`).click();scrollTo(0,0)});
 }
 pulseStrip();
+function orderOutlook(){
+ const main=document.querySelector('[data-page="outlook"]'),more=document.querySelector('[data-page="outlook"].more');if(!main)return;
+ const all=[...document.querySelectorAll('[data-page="outlook"] .box')],by=t=>all.find(b=>(b.querySelector('h3')?.textContent||'').startsWith(t)),q=x=>document.querySelector('[data-page="outlook"] '+x),el=id;
+ const secs=[['The verdict','Where the market stands now',[q('.gauge'),by('Asset class view')]],
+  ['Why','Scorecard, macro data and FRED',[by('Regime scorecard'),by('US sector'),by('Liquidity and macro')]],
+  ['Momentum and sentiment','What is moving and how people feel',[by('Momentum map'),el('fng'),el('etf')]],
+  ['News','What is driving the headlines',[by('Dominant news'),by('News tone')]],
+  ['What could change','Triggers to watch',[by('What turns it risk-on'),by('What turns it risk-off'),el('cal')]],
+  ['Crypto and currencies','On-chain structure and FX',[el('chain'),el('stable'),el('tvl'),el('mkt')]]];
+ const wrap=document.createElement('div');
+ secs.forEach(([t,sub,items],i)=>{const l=items.filter(Boolean);if(!l.length)return;wrap.insertAdjacentHTML('beforeend',`<section class="osec"><div class="ohd"><i>${i+1}</i><div><h2>${t}</h2><small>${sub}</small></div></div><div class="ofl"></div></section>`);wrap.lastElementChild.lastElementChild.append(...l)});
+ const keep=[main.querySelector('.ban'),wrap,...[...main.children].filter(c=>c.tagName==='SMALL')].filter(Boolean);
+ main.replaceChildren(...keep);main.classList.add('ol');if(more)more.remove();
+}
+orderOutlook();
 function show(){
  const v=['market','macro','outlook','radar','trump','risk','pe'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
  $('[data-page]').forEach(p=>p.hidden=p.dataset.page!==v);
