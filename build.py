@@ -189,7 +189,11 @@ def load_curve():
 def load_macro():
     for code, (sid, back, yoy) in FRED.items():
         try:
-            r = requests.get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd=2023-01-01", timeout=30)
+            for attempt in range(3):
+                r = requests.get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd=2023-01-01", timeout=30)
+                if r.ok:
+                    break
+                time.sleep(3 + attempt * 5)
             r.raise_for_status()
             rows = []
             for line in r.text.strip().split("\n")[1:]:
@@ -706,7 +710,7 @@ def desks(data):
     wr = [i for c in ("World", "Politics", "Economy and markets") for i in data.get(c, []) if re.search(RISK, i[2], re.I)]
     wr += gnews("geopolitical risk OR sanctions OR ceasefire OR tariffs")
     pe = gnews('"private equity" OR "private credit" OR buyout')
-    for name, url in (("Private Equity Wire", "https://www.privateequitywire.co.uk/feed/"), ("PE Insights", "https://pe-insights.com/feed/")):
+    for name, url in (("Private Equity Wire", "https://www.privateequitywire.co.uk/feed/"),):
         try:
             pe += fetch(name, url)
         except Exception as ex:
@@ -769,7 +773,8 @@ def liquidations():
             n = sum(e == ex for e, _ in best)
             total = sum(r[3] + r[4] for r in rows if r[0] == ex)
             print(f"liquidations: {ex}: {n} contracts, ${total:,.0f} in 24h", file=sys.stderr)
-        return json.dumps({"at": now, "rows": rows})
+        nodata = [ex for ex in want if not any(r[0] == ex and r[3] + r[4] > 0 for r in rows)]
+        return json.dumps({"at": now, "rows": rows, "nodata": nodata})
     except Exception as ex:
         print("liquidations:", ex, file=sys.stderr)
         return "null"
@@ -1747,7 +1752,7 @@ function liqs(){
  id('lql').innerHTML=l.map((x,n)=>{const p=x.s/x.w;return`<div class="lqrow"><u>${n+1}</u><b>${esc(x.n)}</b><i style="--w:${Math.max(x.w/top*100,2)}%"><em style="width:${(1-p)*100}%"></em><s style="width:${p*100}%"></s></i><strong>$${big(x.w)}</strong><span class="${p>=.5?'down':'up'}">${side(p)}</span></div>`}).join('');
  const k=(a,b)=>`<div><small>${a}</small><b>${b}</b></div>`;
  id('lqk').innerHTML=k('Total','$'+big(L+S))+k('Longs liquidated',`<span class="down">$${big(L)}</span>`)+k('Shorts liquidated',`<span class="up">$${big(S)}</span>`);
- id('lqs').innerHTML=`Snapshot ${new Date(LIQ.at*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})} WIB · 10 major coins · Bright red: shorts dominate, dark red: longs dominate · Data by <a href="https://coinalyze.net" target="_blank" rel="noopener">Coinalyze</a>`;
+ id('lqs').innerHTML=`Snapshot ${new Date(LIQ.at*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})} WIB · 10 major coins · No data from source: ${(LIQ.nodata||[]).join(', ')||'none'} · Bright red: shorts dominate, dark red: longs dominate · Data by <a href="https://coinalyze.net" target="_blank" rel="noopener">Coinalyze</a>`;
  $('[data-lh]').forEach(b=>b.onclick=()=>{lqh=+b.dataset.lh;liqs()});$('[data-lb]').forEach(b=>b.onclick=()=>{lqby=+b.dataset.lb;liqs()});
 }
 const VOL=@@VOL@@;
