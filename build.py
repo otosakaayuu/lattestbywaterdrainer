@@ -749,14 +749,14 @@ def liquidations():
             time.sleep(float(r.headers.get("Retry-After", 30)) + 1)
         raise ValueError("rate limited")
     try:
-        names = {x["code"]: x["name"] for x in get("exchanges")}
+        names = {x["code"]: ("Hyperliquid" if "hyperliquid" in x["name"].lower() else x["name"]) for x in get("exchanges")}
         want = ("Binance", "Bybit", "OKX", "Hyperliquid", "Bitget", "Gate.io")
         coins = "BTC ETH SOL XRP DOGE BNB HYPE ZEC ADA SUI".split()
         best = {}
         for m in get("future-markets"):
             ex, coin, quote = names.get(m.get("exchange")), m.get("base_asset"), m.get("quote_asset")
-            if ex in want and coin in coins and m.get("is_perpetual") and quote in ("USDT", "USD", "USDC"):
-                rank = ("USDT", "USD", "USDC").index(quote)
+            if ex in want and coin in coins and m.get("is_perpetual") and (quote in ("USDT", "USD", "USDC") or ex == "Hyperliquid"):
+                rank = ("USDT", "USD", "USDC").index(quote) if quote in ("USDT", "USD", "USDC") else 3
                 if (ex, coin) not in best or rank < best[(ex, coin)][0]:
                     best[(ex, coin)] = (rank, m["symbol"])
         syms = {v[1]: k for k, v in best.items()}
@@ -765,6 +765,10 @@ def liquidations():
             for d in get("liquidation-history", symbols=",".join(keys[i:i+20]), interval="1hour", **{"from": now - 86400, "to": now}, convert_to_usd="true"):
                 ex, coin = syms[d["symbol"]]
                 rows += [[ex, coin, h["t"], round(h.get("l") or 0), round(h.get("s") or 0)] for h in d["history"]]
+        for ex in want:
+            n = sum(e == ex for e, _ in best)
+            total = sum(r[3] + r[4] for r in rows if r[0] == ex)
+            print(f"liquidations: {ex}: {n} contracts, ${total:,.0f} in 24h", file=sys.stderr)
         return json.dumps({"at": now, "rows": rows})
     except Exception as ex:
         print("liquidations:", ex, file=sys.stderr)
