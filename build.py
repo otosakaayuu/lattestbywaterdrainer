@@ -170,9 +170,12 @@ def load_market():
 def indices():
     return [[t, MARKET[n][0], MARKET[n][1], MARKET[n][3][-48:]] for n, t in (("S&P 500","S&P 500"), ("QQQ","QQQ"), ("Emas","Gold"), ("Minyak Brent","Brent oil")) if n in MARKET]
 
-FRED = {"WALCL":("WALCL",4,0),"RRPONTSY":("RRPONTSY",21,0),"WTREGEN":("WTREGEN",4,0),"M2SL":("M2SL",1,12),"FEDFUNDS":("FEDFUNDS",1,0),
- "CPIAUCSL":("CPIAUCSL",1,12),"PCEPILFE":("PCEPILFE",1,12),"UNRATE":("UNRATE",1,0),"GDPC1":("GDPC1",1,4),"RECPROUS":("RECPROUS",1,0),"T5YIE":("T5YIE",21,0),
- "US02Y":("DGS2",21,0),"US10Y":("DGS10",21,0),"VIX":("VIXCLS",21,0),"DXY":("DTWEXBGS",21,0),"HG1":("PCOPPUSDM",1,0)}
+FRED = {"WALCL":("WALCL",4,0),"RRPONTSY":("RRPONTSY",20,0),"WTREGEN":("WTREGEN",4,0),"M2SL":("M2SL",3,12),"FEDFUNDS":("FEDFUNDS",3,0),
+ "CPIAUCSL":("CPIAUCSL",3,12),"PCEPILFE":("PCEPILFE",3,12),"UNRATE":("UNRATE",3,0),"GDPC1":("GDPC1",1,4),"RECPROUS":("RECPROUS",3,0),"T5YIE":("T5YIE",20,0),
+ "US02Y":("DGS2",20,0),"US10Y":("DGS10",20,0),"VIX":("VIXCLS",5,0),"DXY":("DTWEXBGS",20,0),"HG1":("PCOPPUSDM",3,0)}
+# perubahan di bawah ini dianggap datar (sama dengan MacroBoard)
+FLAT = {"DXY":.3,"VIX":.5,"US02Y":.05,"US10Y":.05,"WALCL":5000,"RRPONTSY":5,"PCEPILFE":.05,"CPIAUCSL":.05,"WTREGEN":5000,
+ "UNRATE":.05,"FEDFUNDS":.05,"M2SL":20,"GDPC1":.1,"RECPROUS":.1,"T5YIE":.03,"HG1":50}
 MACRO = {}
 CURVE = []
 
@@ -201,10 +204,12 @@ def load_macro():
                 if v.strip() not in ("", "."):
                     rows.append((d, float(v)))
             if yoy:
-                rows = [(rows[i][0], (rows[i][1] / rows[i-yoy][1] - 1) * 100) for i in range(yoy, len(rows))]
+                by = dict(rows)  # bandingkan tanggal yang sama setahun lalu, bukan mundur sekian baris
+                year_ago = lambda d: f"{int(d[:4]) - 1}{d[4:]}"
+                rows = [(d, (x / by[year_ago(d)] - 1) * 100) for d, x in rows if year_ago(d) in by]
             v, prev = rows[-1][1], rows[-1-back][1]
             MACRO[code] = {"v": round(v, 2), "prev": round(prev, 2), "date": rows[-1][0], "yoy": bool(yoy),
-                           "dir": (v > prev) - (v < prev), "s": [round(x[1], 3) for x in rows[-40:]]}
+                           "dir": 0 if abs(v - prev) <= (.05 if code == "M2SL" else FLAT.get(code, 0)) else (v > prev) - (v < prev), "s": [round(x[1], 3) for x in rows[-40:]]}
         except Exception as ex:
             print(code, ex, file=sys.stderr)
 
@@ -1285,29 +1290,30 @@ const chg=(a,k)=>(a[a.length-1]/a[Math.max(0,a.length-1-k)]-1)*100;
 const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
 function rsi(a){let u=0,d=0;a.slice(-15).forEach((v,i,l)=>{if(i){const c=v-l[i-1];c>0?u+=c:d-=c}});return u+d?100*u/(u+d):50}
 const spark=(a,c)=>`<svg class="sp" viewBox="0 0 100 30" preserveAspectRatio="none" style="color:${c<0?'#e5707a':'#4cc38a'}"><path d="${path(a,100,30)}"/></svg>`;
+const KUAT={US02Y:3,DXY:3,CPIAUCSL:3,PCEPILFE:3,VIX:3,FEDFUNDS:2,US10Y:2,UNRATE:2,WALCL:2};
 function score(a){
- if(pick!=='all'){const v=(C[pick]||{})[a];return v===undefined?null:v*FD[pick].dir}
+ if(pick!=='all'){const v=(C[pick]||{})[a];return v===undefined?null:Math.sign(v*FD[pick].dir)}
  const l=parts(a);
- return l.length>=3?l.reduce((t,z)=>t+z.c,0)/l.length:null;
+ return l.length>=3?l.reduce((t,z)=>t+z.c,0)/l.reduce((t,z)=>t+Math.abs(z.c),0):null;
 }
-const word=x=>x>=1?'Strong up':x>=.25?'Lean up':x<=-1?'Strong down':x<=-.25?'Lean down':'Unclear';
+const word=x=>x>=.7?'Strong up':x>=.3?'Lean up':x<=-.7?'Strong down':x<=-.3?'Lean down':'Unclear';
 let why='BTC';
 Object.values(C).forEach(r=>{if(r.ALT!==undefined)r.SOL=r.ALT});
 SECTIONS[0].assets=[{id:'BTC'},{id:'ETH'},{id:'SOL'},{id:'ALT',sub:'Altcoins'}];
 const ORDER={BTC:0,ETH:1,SOL:2,ALT:3,GOLD:0,SILVER:1,COPPER:2,OIL:3,EURUSD:0,USDJPY:1},rankOf=a=>ORDER[a]??99;
-function parts(a){return Object.keys(FD).filter(k=>(pick==='all'||k===pick)&&C[k]&&C[k][a]!==undefined&&FD[k].dir&&C[k][a]).map(k=>({k,w:C[k][a],d:FD[k].dir,c:C[k][a]*FD[k].dir})).sort((x,y)=>y.c-x.c)}
+function parts(a){return Object.keys(FD).filter(k=>(pick==='all'||k===pick)&&C[k]&&C[k][a]!==undefined&&FD[k].dir&&C[k][a]).map(k=>({k,w:C[k][a],d:FD[k].dir,c:C[k][a]*FD[k].dir*(KUAT[k]||1)})).sort((x,y)=>y.c-x.c)}
 function macro(){
  if(!Object.keys(FD).length){id('flow').innerHTML='<p>FRED data is unavailable. Check the Actions log.</p>';return}
  id('ind').innerHTML='<tr><th>Indicator</th><th>Latest</th><th>Previous</th><th>Change</th><th>Trend</th><th>As of</th></tr>'+[['all'],...Object.entries(FD)].map(([k,f])=>`<tr data-p="${k}" class="${k===pick?'sel':''}">`+(f?`<td>${NAMES[k]||k}</td><td>${n(f.v)}</td><td>${n(f.prev)}</td><td class="${f.dir>0?'up':f.dir<0?'down':''}">${f.dir>0?'▲':f.dir<0?'▼':'■'} ${n(f.v-f.prev)}</td><td>${spark(f.s,f.s[f.s.length-1]-f.s[0])}</td><td>${f.date}</td>`:'<td colspan="6"><b>All indicators combined</b></td>')+'</tr>').join('');
  const all=SECTIONS.flatMap(s=>s.assets).map(a=>({a:a.id,x:score(a.id)})).filter(o=>o.x!==null).sort((p,q)=>q.x-p.x);
  const tile=(k,v)=>`<div><small>${k}</small><b>${v}</b></div>`,vals=Object.values(FD);
- id('msum').innerHTML=tile('Indicators rising / falling',`<span class="up">${vals.filter(f=>f.dir>0).length}</span> / <span class="down">${vals.filter(f=>f.dir<0).length}</span>`)+tile('Assets leaning up',all.filter(o=>o.x>=.25).length)+tile('Assets leaning down',all.filter(o=>o.x<=-.25).length)+(all.length?tile('Strongest',`${all[0].a} <span class="up">${all[0].x.toFixed(2)}</span>`)+tile('Weakest',`${all.at(-1).a} <span class="down">${all.at(-1).x.toFixed(2)}</span>`):'');
+ id('msum').innerHTML=tile('Indicators rising / falling',`<span class="up">${vals.filter(f=>f.dir>0).length}</span> / <span class="down">${vals.filter(f=>f.dir<0).length}</span>`)+tile('Assets leaning up',all.filter(o=>o.x>=.3).length)+tile('Assets leaning down',all.filter(o=>o.x<=-.3).length)+(all.length?tile('Strongest',`${all[0].a} <span class="up">${all[0].x.toFixed(2)}</span>`)+tile('Weakest',`${all.at(-1).a} <span class="down">${all.at(-1).x.toFixed(2)}</span>`):'');
  const chips=l=>l.slice(0,5).map(z=>`<span title="${NAMES[z.k]||z.k}: weight ${z.w}">${NAMES[z.k]||z.k} <b>${z.c>0?'+':''}${z.c}</b></span>`).join('')+(l.length>5?`<span>+${l.length-5} more</span>`:'')||'<span>None</span>';
  id('flow').innerHTML=SECTIONS.map(sec=>`<h3>${sec.label}</h3><div class="acards">`+sec.assets.map(a=>({a:a.id,x:score(a.id)})).filter(o=>o.x!==null).sort((p,q)=>rankOf(p.a)-rankOf(q.a)||q.x-p.x).map(o=>{const p=parts(o.a),u=p.filter(z=>z.c>0),d=p.filter(z=>z.c<0).reverse();
-  return `<div class="ac ${o.x>=.25?'u':o.x<=-.25?'d':''}"><div class="achd"><span>${o.a}</span><strong>${o.x>0?'+':''}${o.x.toFixed(2)}</strong></div><small>${word(o.x)} · ${u.length} push up, ${d.length} push down${o.a==='SOL'?' · uses altcoin weights':''}</small><i><em style="flex:${u.length}"></em><u style="flex:${d.length}"></u></i><div class="whyl up"><label>Why up</label>${chips(u)}</div><div class="whyl down"><label>Why down</label>${chips(d)}</div></div>`}).join('')+'</div>').join('');
- id('rank').innerHTML=all.map((o,i)=>`<button class="rk" data-w="${o.a}" aria-pressed="${o.a===why}"><u>${i+1}</u><span>${o.a}</span><i><em class="${o.x<0?'neg':'pos'}" style="width:${Math.min(Math.abs(o.x),2)*25}%;animation-delay:${i*30}ms"></em></i><b class="${o.x>0?'up':o.x<0?'down':''}">${o.x>0?'+':''}${o.x.toFixed(2)}</b></button>`).join('');
+  return `<div class="ac ${o.x>=.3?'u':o.x<=-.3?'d':''}"><div class="achd"><span>${o.a}</span><strong>${o.x>0?'+':''}${o.x.toFixed(2)}</strong></div><small>${word(o.x)} · ${u.length} push up, ${d.length} push down${o.a==='SOL'?' · uses altcoin weights':''}</small><i><em style="flex:${u.length}"></em><u style="flex:${d.length}"></u></i><div class="whyl up"><label>Why up</label>${chips(u)}</div><div class="whyl down"><label>Why down</label>${chips(d)}</div></div>`}).join('')+'</div>').join('');
+ id('rank').innerHTML=all.map((o,i)=>`<button class="rk" data-w="${o.a}" aria-pressed="${o.a===why}"><u>${i+1}</u><span>${o.a}</span><i><em class="${o.x<0?'neg':'pos'}" style="width:${Math.min(Math.abs(o.x),1)*50}%;animation-delay:${i*30}ms"></em></i><b class="${o.x>0?'up':o.x<0?'down':''}">${o.x>0?'+':''}${o.x.toFixed(2)}</b></button>`).join('');
  const p=parts(why),total=p.reduce((t,z)=>t+z.c,0);
- id('why').innerHTML=`<h3>Why ${why} scores ${score(why)===null?'n/a (fewer than 3 indicators)':score(why).toFixed(2)}</h3><small>Each moving indicator has a fixed weight from -2 to +2. Contribution = weight × direction. Score = ${total} ÷ ${p.length||0} indicators.</small>`+p.map(z=>`<div class="bias"><span title="${NAMES[z.k]||z.k}">${z.k}</span><div><i class="${z.c<0?'neg':'pos'}" style="width:${Math.abs(z.c)*25}%"></i></div><b class="${z.c<0?'down':'up'}">${z.c>0?'+':''}${z.c}</b></div><small class="why">${NAMES[z.k]||z.k} is ${z.d>0?'rising':'falling'}, weight ${z.w>0?'+':''}${z.w}</small>`).join('');
+ id('why').innerHTML=`<h3>Why ${why} scores ${score(why)===null?'n/a (fewer than 3 indicators)':score(why).toFixed(2)}</h3><small>Each moving indicator has a fixed weight from -2 to +2. Contribution = weight × direction × strength (3, 2 or 1). Score = ${total} ÷ ${p.reduce((t,z)=>t+Math.abs(z.c),0)} total points, from -1 to +1.</small>`+p.map(z=>`<div class="bias"><span title="${NAMES[z.k]||z.k}">${z.k}</span><div><i class="${z.c<0?'neg':'pos'}" style="width:${Math.abs(z.c)*8}%"></i></div><b class="${z.c<0?'down':'up'}">${z.c>0?'+':''}${z.c}</b></div><small class="why">${NAMES[z.k]||z.k} is ${z.d>0?'rising':'falling'}, weight ${z.w>0?'+':''}${z.w}</small>`).join('');
  $('[data-p]').forEach(r=>r.onclick=()=>{pick=r.dataset.p;macro()});
  $('[data-w]').forEach(b=>b.onclick=()=>{why=b.dataset.w;macro()});
  curve();
@@ -1351,7 +1357,7 @@ function fredview(){
  const l=SECTIONS.flatMap(s=>s.assets).map(a=>({a:a.id,x:score(a.id)})).filter(o=>o.x!==null).sort((p,q)=>q.x-p.x);
  if(!l.length){id('fredview').innerHTML='<p>FRED data is unavailable.</p>';return}
  const groups={Liquidity:['WALCL','RRPONTSY','WTREGEN','M2SL'],'Rates and dollar':['FEDFUNDS','US02Y','US10Y','DXY'],Inflation:['CPIAUCSL','PCEPILFE','T5YIE'],'Growth and jobs':['GDPC1','UNRATE','RECPROUS','HG1'],Risk:['VIX']};
- const side=(t,a,c)=>`<div><h4 class="${c}">${t}</h4>${a.map(o=>`<div class="bias"><span>${o.a}</span><div><i class="${o.x<0?'neg':'pos'}" style="width:${Math.min(Math.abs(o.x),2)*25}%"></i></div><b class="${c}">${o.x.toFixed(2)}</b></div>`).join('')||'<small>None</small>'}</div>`;
+ const side=(t,a,c)=>`<div><h4 class="${c}">${t}</h4>${a.map(o=>`<div class="bias"><span>${o.a}</span><div><i class="${o.x<0?'neg':'pos'}" style="width:${Math.min(Math.abs(o.x),1)*50}%"></i></div><b class="${c}">${o.x.toFixed(2)}</b></div>`).join('')||'<small>None</small>'}</div>`;
  id('fredview').innerHTML=`<div class="fgrid">${Object.entries(groups).map(([g,ks])=>{const k=ks.filter(x=>FD[x]);return k.length?`<div class="fcard"><h4>${g}</h4>${k.map(x=>{const f=FD[x];return`<div class="frow"><span>${NAMES[x]||x}<small>${f.date}</small></span>${spark(f.s,f.s.at(-1)-f.s[0])}<span><b>${n(f.v)}</b><br><span class="${f.dir>0?'up':f.dir<0?'down':''}">${f.dir>0?'▲':f.dir<0?'▼':'■'} ${n(f.v-f.prev)}</span></span></div>`}).join('')}</div>`:''}).join('')}</div>
  <div class="fgrid">${side('Most supported assets',l.filter(o=>o.x>0).slice(0,6),'up')}${side('Most pressured assets',l.filter(o=>o.x<0).slice(-6).reverse(),'down')}</div><small>Green and red on indicators show direction only, not whether it is good or bad.</small>`;
 }
