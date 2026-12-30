@@ -1068,6 +1068,7 @@ html{font-size:13.5px} body{font-size:13px}
 .ax1{border-top:1px solid var(--l);padding:.5rem 0} .ax1 summary{color:var(--fg);font-size:13px} .ax1 p{font-size:12px;margin:.4rem 0} .ax1 a{color:var(--a);font-size:12px} .axf{margin:.4rem 0} .axs{margin:.6rem 0 0}
 .axb{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr) 3rem;gap:.6rem;align-items:center;width:100%;border:0;border-radius:6px;text-align:left;padding:.3rem .4rem;white-space:normal} .axb[aria-pressed=true]{background:var(--l);color:var(--fg)} .axb i{height:8px;background:var(--l);border-radius:9px;overflow:hidden} .axb em{display:block;height:100%;background:linear-gradient(90deg,#a78bfa,#2ee6bd);animation:grow .9s ease backwards} .axb b{text-align:right} .axc{display:inline-block;border:1px solid var(--l);border-radius:2rem;padding:0 .6rem;margin:0 .3rem .3rem 0;font-size:11px}
 .lqrow em{background:#a81d31!important} .lqrow s{background:#f23645!important}
+.flag{display:inline-block;vertical-align:-2px;margin-right:.35rem;border-radius:2px;box-shadow:0 0 0 1px #ffffff26}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button><button data-v="radar">Radar</button></div></nav>
@@ -1201,13 +1202,20 @@ function nextOptionsExpiry(fromUTCMidnight){
 }
 
 
+// Windows tidak punya emoji bendera, jadi dipakai gambar
+function fl(f){
+ const c=[...(f||'')].map(x=>x.codePointAt(0)-0x1F1E6);
+ if(c.length!==2||c.some(v=>v<0||v>25))return f||'';
+ const k=String.fromCharCode(...c.map(v=>97+v));
+ return `<img class="flag" src="https://flagcdn.com/24x18/${k}.png" srcset="https://flagcdn.com/48x36/${k}.png 2x" width="20" height="15" alt="${k.toUpperCase()}" title="${k.toUpperCase()}">`;
+}
 function calendar(){
  const now=new Date(),t0=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
  const all=[...ALL_SCHEDULED];
  all.push({name:'Initial Jobless Claims',flag:'🇺🇸',d:nextJoblessClaims(new Date(t0))},{name:'Options Expiry (monthly)',flag:'📈',d:nextOptionsExpiry(new Date(t0))});
  const up=all.filter(x=>x.d>=t0).sort((a,b)=>a.d-b.d).slice(0,6);
- const html=up.map(x=>`<div class="box"><small>${x.d.toLocaleDateString('en-GB',{timeZone:'Asia/Jakarta',dateStyle:'medium'})}${x.timed?' · '+x.d.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})+' WIB':''}</small><br><b>${x.flag} ${esc(x.name)}</b></div>`).join('');
- id('cal').innerHTML=html;id('agenda').innerHTML=up.map(x=>`<div class="ev"><b>${x.flag} ${esc(x.name)}</b><small>${x.d.toLocaleDateString('en-GB',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short'})}${x.timed?' '+x.d.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})+' WIB':''}</small></div>`).join('');
+ const html=up.map(x=>`<div class="box"><small>${x.d.toLocaleDateString('en-GB',{timeZone:'Asia/Jakarta',dateStyle:'medium'})}${x.timed?' · '+x.d.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})+' WIB':''}</small><br><b>${fl(x.flag)} ${esc(x.name)}</b></div>`).join('');
+ id('cal').innerHTML=html;id('agenda').innerHTML=up.map(x=>`<div class="ev"><b>${fl(x.flag)} ${esc(x.name)}</b><small>${x.d.toLocaleDateString('en-GB',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short'})}${x.timed?' '+x.d.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})+' WIB':''}</small></div>`).join('');
 }
 const SERIES=@@SERIES@@,FD=@@FRED@@;
 const IND_GROUPS=[
