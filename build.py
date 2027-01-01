@@ -1069,6 +1069,9 @@ html{font-size:13.5px} body{font-size:13px}
 .axb{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr) 3rem;gap:.6rem;align-items:center;width:100%;border:0;border-radius:6px;text-align:left;padding:.3rem .4rem;white-space:normal} .axb[aria-pressed=true]{background:var(--l);color:var(--fg)} .axb i{height:8px;background:var(--l);border-radius:9px;overflow:hidden} .axb em{display:block;height:100%;background:linear-gradient(90deg,#a78bfa,#2ee6bd);animation:grow .9s ease backwards} .axb b{text-align:right} .axc{display:inline-block;border:1px solid var(--l);border-radius:2rem;padding:0 .6rem;margin:0 .3rem .3rem 0;font-size:11px}
 .lqrow em{background:#a81d31!important} .lqrow s{background:#f23645!important}
 .flag{display:inline-block;vertical-align:-2px;margin-right:.35rem;border-radius:2px;box-shadow:0 0 0 1px #ffffff26}
+.st-red{color:#f0616d!important} .st-yellow{color:light-dark(#9a6b00,#f5c542)!important} .st-green{color:light-dark(#0b7a45,#2fbf71)!important}
+.bx-red{border-left:4px solid #f0616d!important;background:linear-gradient(110deg,#f0616d22,transparent 70%),var(--card)!important} .bx-yellow{border-left:4px solid #f5c542!important;background:linear-gradient(110deg,#f5c54222,transparent 70%),var(--card)!important} .bx-green{border-left:4px solid #2fbf71!important;background:linear-gradient(110deg,#2fbf7122,transparent 70%),var(--card)!important}
+.tone.netral,.tbar.tn em{color:inherit} .stack i.netral{background:#d9a520}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button><button data-v="radar">Radar</button></div></nav>
@@ -1860,6 +1863,24 @@ function bfDraw(fig){
 $('.bf figure').forEach(bfDraw);
 macro();fredview();bigChart();screener();id('sq').oninput=screener;onhashchange=show;calendar();show();filter();prices();setInterval(prices,120000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+
+/* warna status: merah = buruk/risk-off, kuning = netral, hijau = baik/risk-on */
+(()=>{
+ const R={red:/^(risk-off|bearish|headwind|high|negative|strong down|lean down)$/i,yellow:/^(mixed|neutral|elevated|unclear|not enough data)$/i,green:/^(risk-on|bullish|supportive|calm|positive|strong up|lean up)$/i};
+ const pick=t=>Object.keys(R).find(k=>R[k].test(t));
+ function paint(){
+  document.querySelectorAll('.lead h2,.gauge h2,td,.tone,.ac>small,.bias b').forEach(el=>{
+   const t=el.textContent.trim().split(' · ')[0],k=pick(t);
+   if(k&&!el.classList.contains('st-'+k)){el.classList.remove('st-red','st-yellow','st-green');el.classList.add('st-'+k);
+    const box=el.closest('.lead,.gauge');if(box&&el.tagName==='H2'){box.classList.remove('bx-red','bx-yellow','bx-green');box.classList.add('bx-'+k)}}
+  });
+  document.querySelectorAll('.tension h2').forEach(h=>{const k=pick((h.textContent.match(/(High|Elevated|Calm)\s*$/)||[''])[0].trim());if(k){h.classList.add('st-'+k);h.closest('.tension').classList.add('bx-'+k)}});
+  document.querySelectorAll('.tch b').forEach(b=>{const v=+b.textContent;b.classList.add('st-'+(v>=70?'red':v>=45?'yellow':'green'))});
+  document.querySelectorAll('.ac:not(.u):not(.d) strong').forEach(e=>e.classList.add('st-yellow'));
+ }
+ paint();
+ let wait;new MutationObserver(()=>{clearTimeout(wait);wait=setTimeout(paint,150)}).observe(document.body,{childList:true,subtree:true});
+})();
 </script>"""
 
 SW = """self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||!e.request.url.startsWith(self.location.origin))return;
