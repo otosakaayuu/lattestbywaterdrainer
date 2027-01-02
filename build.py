@@ -102,7 +102,8 @@ def analyze(i):
 def story(i):
     tone, th = analyze(i)
     note = f'<div class="an" title="{E(th[3])}"><b>{th[0]}</b> · Watch: {th[2]}<br>{th[3]}</div>' if th else ""
-    pic = f'<img class="nimg" src="{E(i[5])}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' if i[5] else ""
+    img = f'<img src="{E(i[5])}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' if i[5] else ""
+    pic = f'<div class="nimg" style="--h:{140 + zlib.crc32(i[1].encode()) % 80}"><span>{E(i[1])}</span>{img}</div>'
     return (f'<article data-tone="{tone}">{pic}<div><h3>{a(i)}</h3><p>{E(i[4])}</p>{src(i)} <span class="tone {tone}">{dict(positif="Positive",netral="Neutral",negatif="Negative")[tone]}</span></div>{note}</article>')
 
 def pulse(data):
@@ -1072,6 +1073,7 @@ html{font-size:13.5px} body{font-size:13px}
 .st-red{color:#f0616d!important} .st-yellow{color:light-dark(#9a6b00,#f5c542)!important} .st-green{color:light-dark(#0b7a45,#2fbf71)!important}
 .bx-red{border-left:4px solid #f0616d!important;background:linear-gradient(110deg,#f0616d22,transparent 70%),var(--card)!important} .bx-yellow{border-left:4px solid #f5c542!important;background:linear-gradient(110deg,#f5c54222,transparent 70%),var(--card)!important} .bx-green{border-left:4px solid #2fbf71!important;background:linear-gradient(110deg,#2fbf7122,transparent 70%),var(--card)!important}
 .tone.netral,.tbar.tn em{color:inherit} .stack i.netral{background:#d9a520}
+.nimg{position:relative;width:100%;aspect-ratio:16/8;border-radius:6px;overflow:hidden;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,hsl(var(--h) 55% 22%),hsl(calc(var(--h) + 40) 60% 36%))} .nimg span{font:700 1.05rem 'Source Serif 4',serif;color:#ffffffd9;padding:0 .6rem;text-align:center} .run article .nimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover} .run article>.nimg{flex:none}
 </style>
 <div class="w head"><div><h1 id="hi">Hola Bitches</h1><small>Enjoy Bitchess by otosakayuu</small></div><div><b id="clock"></b> <small>Update: @@DATE@@</small> <button id="theme">Light / dark</button></div></div>
 <nav><div class="w row"><button data-v="today">Today</button><button data-v="market">Markets</button><button data-v="macro">Macro</button><button data-v="outlook">Outlook</button><button data-v="trump">Trump</button><button data-v="risk">World risk</button><button data-v="pe">Private equity</button><button data-v="radar">Radar</button></div></nav>
@@ -1922,6 +1924,30 @@ def stats(items):
     out = "".join(f"<div><small>{k}</small><b>{html.escape(v)}</b></div>" for k, v in boxes)
     return out + (f"<div><small>Kabar model terakhir</small>{link(model)}</div>" if model else "")
 
+def preview_image(url):
+    # foto pratinjau (og:image) yang disediakan penerbit untuk tautan
+    try:
+        with requests.get(url, timeout=8, stream=True, headers={"User-Agent": "ai-news-reader/1.0"}) as r:
+            r.raise_for_status()
+            page = next(r.iter_content(250_000), b"").decode("utf-8", "ignore")
+        for tag in re.findall(r"<meta[^>]+>", page):
+            if re.search(r'(?:property|name)=["\'](?:og:image|twitter:image)["\']', tag):
+                m = re.search(r'content=["\'](https://[^"\']+)', tag)
+                if m:
+                    return html.unescape(m.group(1))
+    except Exception:
+        pass
+    return ""
+
+def fill_images(data, per_category=40):
+    from concurrent.futures import ThreadPoolExecutor
+    need = {i[3] for v in data.values() for i in sorted(v, reverse=True)[:per_category] if not i[5] and "news.google." not in i[3]}
+    with ThreadPoolExecutor(12) as pool:
+        found = dict(zip(need, pool.map(preview_image, need)))
+    for c, v in data.items():
+        data[c] = [i if i[5] else (*i[:5], found.get(i[3], "")) for i in v]
+    print(f"foto: {sum(map(bool, found.values()))} dari {len(need)} ditemukan", file=sys.stderr)
+
 def main():
     data, failed = {}, []
     for cat, feeds in CATS.items():
@@ -1938,6 +1964,7 @@ def main():
         data[cat].sort(reverse=True)
     if not any(data.values()):
         sys.exit("Semua feed gagal; situs lama dibiarkan.")
+    fill_images(data)
     out = Path("public")
     out.mkdir(exist_ok=True)
     (out / "index.html").write_text(render(data, failed), encoding="utf-8")
